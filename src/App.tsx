@@ -11,9 +11,12 @@ import {
   getMonthKey,
 } from './lib/attendanceMath';
 import {
+  consumeNativePendingRoute,
   pullTodayFromNativeWidget,
   pushTodayToNativeWidget,
+  setNativeSystemBarStyle,
 } from './lib/nativeWidgetBridge';
+import { applyBrowserFavicon } from './lib/appIcons';
 import { HomeView } from './components/HomeView';
 import { HistoryView } from './components/HistoryView';
 import { SheetGuideView } from './components/SheetGuideView';
@@ -131,12 +134,18 @@ export default function App() {
     return () => mq.removeEventListener('change', handler);
   }, []);
 
-  // Apply palette & .dark class on <html>
+  // Apply palette & .dark class on <html>, and match Android status bar icons
   useEffect(() => {
     const root = document.documentElement;
     root.setAttribute('data-palette', settings.palette);
     root.classList.toggle('dark', resolvedDark);
+    setNativeSystemBarStyle(resolvedDark);
   }, [settings.palette, resolvedDark]);
+
+  // Apply official app icon to browser favicon
+  useEffect(() => {
+    applyBrowserFavicon();
+  }, []);
 
   // Persist records and settings
   useEffect(() => {
@@ -232,21 +241,37 @@ export default function App() {
       });
     };
     syncFromWidget();
+    const checkPendingRoute = async () => {
+      const pending = await consumeNativePendingRoute();
+      if (pending === 'widget' || pending === 'profile' || pending === 'themes' || pending === 'notifications') {
+        setSettingsTab(pending);
+        setSettingsOpen(true);
+      }
+    };
+    checkPendingRoute();
     const onVisible = () => {
-      if (document.visibilityState === 'visible') syncFromWidget();
+      if (document.visibilityState === 'visible') {
+        syncFromWidget();
+        checkPendingRoute();
+      }
     };
     document.addEventListener('visibilitychange', onVisible);
     window.addEventListener('focus', syncFromWidget);
+    window.addEventListener('focus', checkPendingRoute);
     return () => {
       document.removeEventListener('visibilitychange', onVisible);
       window.removeEventListener('focus', syncFromWidget);
+      window.removeEventListener('focus', checkPendingRoute);
     };
   }, [todayKey]);
 
-  // Push today's record back to the Android Home Screen Widget whenever it changes
+  // Push today's record, full Shape Clock config, and active theme colors to the native widget
   useEffect(() => {
-    pushTodayToNativeWidget(todayKey, todayRecord, settings.widget.use24Hour);
-  }, [todayKey, todayRecord, settings.widget.use24Hour]);
+    const raf = window.requestAnimationFrame(() => {
+      pushTodayToNativeWidget(todayKey, todayRecord, settings.widget);
+    });
+    return () => window.cancelAnimationFrame(raf);
+  }, [todayKey, todayRecord, settings.widget, settings.palette, resolvedDark]);
 
   const evaluatedToday = useMemo(
     () => (todayRecord ? evaluateRecord(todayRecord, new Date(), settings.widget.use24Hour) : null),

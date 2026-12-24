@@ -470,15 +470,19 @@
   transform: scale(0.97);
 }
 
-/* Safe area helpers for mobile status bar and gesture navigation */
+/* Safe area helpers blending seamlessly behind mobile status bar & gesture navigation */
+:root {
+  --native-safe-top: 0px;
+  --native-safe-bottom: 0px;
+}
 .pt-safe {
-  padding-top: env(safe-area-inset-top, 0px);
+  padding-top: max(env(safe-area-inset-top, 0px), var(--native-safe-top, 0px));
 }
 .pb-safe {
-  padding-bottom: env(safe-area-inset-bottom, 0px);
+  padding-bottom: max(env(safe-area-inset-bottom, 0px), var(--native-safe-bottom, 0px));
 }
 .mt-safe {
-  margin-top: env(safe-area-inset-top, 0px);
+  margin-top: max(env(safe-area-inset-top, 0px), var(--native-safe-top, 0px));
 }
 
 @media (prefers-reduced-motion: reduce) {

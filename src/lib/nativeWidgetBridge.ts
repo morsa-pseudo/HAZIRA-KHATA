@@ -1,4 +1,19 @@
-import type { AttendanceRecord } from '../types/attendance';
+import type { AttendanceRecord, WidgetConfig } from '../types/attendance';
+
+interface ResolvedWidgetColors {
+  shapeFill: string;
+  shapeText: string;
+  secondaryFill: string;
+  secondaryText: string;
+  cardBg: string;
+  cardStroke: string;
+  surfaceText: string;
+  surfaceMuted: string;
+  handColor: string;
+  tickColor: string;
+  successColor: string;
+  errorColor: string;
+}
 
 interface NativeWidgetPlugin {
   syncTodayState(payload: {
@@ -7,6 +22,16 @@ interface NativeWidgetPlugin {
     arrivalIso: string;
     exitIso: string;
     use24Hour: boolean;
+    widgetConfig?: Pick<
+      WidgetConfig,
+      | 'layout'
+      | 'primaryShape'
+      | 'secondaryShape'
+      | 'showCardBackground'
+      | 'showDateLabel'
+      | 'showComplianceNote'
+    >;
+    colors?: ResolvedWidgetColors;
   }): Promise<void>;
   getWidgetState(): Promise<{
     date: string;
@@ -14,15 +39,65 @@ interface NativeWidgetPlugin {
     arrivalIso: string;
     exitIso: string;
   }>;
+  consumePendingRoute?(): Promise<{ tab: string }>;
+  setSystemBarsAppearance?(payload: { isDark: boolean }): Promise<void>;
 }
 
 function getPlugin(): NativeWidgetPlugin | null {
   if (typeof window === 'undefined') return null;
-  const cap = (window as unknown as { Capacitor?: { Plugins?: Record<string, NativeWidgetPlugin>; isNativePlatform?: () => boolean } }).Capacitor;
+  const cap = (window as unknown as {
+    Capacitor?: { Plugins?: Record<string, NativeWidgetPlugin>; isNativePlatform?: () => boolean };
+  }).Capacitor;
   if (!cap || typeof cap.isNativePlatform !== 'function' || !cap.isNativePlatform()) {
     return null;
   }
   return cap.Plugins?.HaziraWidgetBridge ?? null;
+}
+
+function readCssVar(name: string, fallback: string): string {
+  if (typeof document === 'undefined') return fallback;
+  const val = getComputedStyle(document.documentElement).getPropertyValue(name).trim();
+  return val || fallback;
+}
+
+function resolveWidgetColors(config: WidgetConfig): ResolvedWidgetColors {
+  const role = config.colorRole;
+  const isBold = config.fillStyle === 'bold';
+
+  const secondaryRole =
+    role === 'primary' ? (isBold ? 'tertiary' : 'tertiary') : role === 'tertiary' ? (isBold ? 'primary' : 'secondary') : 'primary';
+
+  const shapeFill = isBold
+    ? readCssVar(`--md-${role}`, '#2d6a4f')
+    : readCssVar(`--md-${role}-container`, '#145137');
+  const shapeText = isBold
+    ? readCssVar(`--md-on-${role}`, '#ffffff')
+    : readCssVar(`--md-on-${role}-container`, '#b7e4c7');
+  const secondaryFill = isBold
+    ? readCssVar(`--md-${secondaryRole}`, '#3a6475')
+    : readCssVar(`--md-${secondaryRole}-container`, '#214c5d');
+  const secondaryText = isBold
+    ? readCssVar(`--md-on-${secondaryRole}`, '#ffffff')
+    : readCssVar(`--md-on-${secondaryRole}-container`, '#c0e8f8');
+
+  return {
+    shapeFill,
+    shapeText,
+    secondaryFill,
+    secondaryText,
+    cardBg: readCssVar('--md-surface-container-low', '#171e19'),
+    cardStroke: readCssVar('--md-outline-variant', '#3f4a42'),
+    surfaceText: readCssVar('--md-on-surface', '#e1e8e2'),
+    surfaceMuted: readCssVar('--md-on-surface-variant', '#bfc9c0'),
+    handColor: isBold
+      ? readCssVar(`--md-on-${role}`, '#ffffff')
+      : readCssVar(`--md-${role}`, '#8bd8b0'),
+    tickColor: isBold
+      ? readCssVar(`--md-on-${role}`, '#ffffff')
+      : readCssVar(`--md-on-${role}-container`, '#b7e4c7'),
+    successColor: readCssVar('--md-success', '#80db9c'),
+    errorColor: readCssVar('--md-error', '#ffb4ab'),
+  };
 }
 
 export function isNativeAndroidApp(): boolean {
@@ -32,7 +107,7 @@ export function isNativeAndroidApp(): boolean {
 export async function pushTodayToNativeWidget(
   todayKey: string,
   todayRecord: AttendanceRecord | null,
-  use24Hour: boolean
+  widgetConfig: WidgetConfig
 ): Promise<void> {
   const plugin = getPlugin();
   if (!plugin) return;
@@ -42,7 +117,16 @@ export async function pushTodayToNativeWidget(
       status: todayRecord?.status ?? 'none',
       arrivalIso: todayRecord?.arrivalTime ?? '',
       exitIso: todayRecord?.exitTime ?? '',
-      use24Hour,
+      use24Hour: widgetConfig.use24Hour,
+      widgetConfig: {
+        layout: widgetConfig.layout,
+        primaryShape: widgetConfig.primaryShape,
+        secondaryShape: widgetConfig.secondaryShape,
+        showCardBackground: widgetConfig.showCardBackground,
+        showDateLabel: widgetConfig.showDateLabel,
+        showComplianceNote: widgetConfig.showComplianceNote,
+      },
+      colors: resolveWidgetColors(widgetConfig),
     });
   } catch {
     // Ignore bridge errors silently on unsupported hosts
@@ -70,5 +154,26 @@ export async function pullTodayFromNativeWidget(
     return null;
   } catch {
     return null;
+  }
+}
+
+export async function consumeNativePendingRoute(): Promise<string | null> {
+  const plugin = getPlugin();
+  if (!plugin || typeof plugin.consumePendingRoute !== 'function') return null;
+  try {
+    const res = await plugin.consumePendingRoute();
+    return res?.tab ? res.tab : null;
+  } catch {
+    return null;
+  }
+}
+
+export async function setNativeSystemBarStyle(isDark: boolean): Promise<void> {
+  const plugin = getPlugin();
+  if (!plugin || typeof plugin.setSystemBarsAppearance !== 'function') return;
+  try {
+    await plugin.setSystemBarsAppearance({ isDark });
+  } catch {
+    // Ignore bridge errors silently on unsupported hosts
   }
 }

@@ -1,7 +1,11 @@
 package com.hazirakhata.app;
 
+import android.app.Activity;
 import android.content.Context;
 import android.content.SharedPreferences;
+import android.view.Window;
+
+import androidx.core.view.WindowInsetsControllerCompat;
 
 import com.getcapacitor.JSObject;
 import com.getcapacitor.Plugin;
@@ -11,6 +15,8 @@ import com.getcapacitor.annotation.CapacitorPlugin;
 
 @CapacitorPlugin(name = "HaziraWidgetBridge")
 public class HaziraWidgetBridgePlugin extends Plugin {
+
+    public static volatile String pendingTab = null;
 
     @PluginMethod
     public void syncTodayState(PluginCall call) {
@@ -24,17 +30,56 @@ public class HaziraWidgetBridgePlugin extends Plugin {
         SharedPreferences prefs = context.getSharedPreferences(
             HaziraAttendanceWidget.PREFS_NAME, Context.MODE_PRIVATE
         );
-        prefs.edit()
+        SharedPreferences.Editor editor = prefs.edit()
             .putString(HaziraAttendanceWidget.KEY_DATE, date)
             .putString(HaziraAttendanceWidget.KEY_STATUS, status)
             .putString(HaziraAttendanceWidget.KEY_ARRIVAL_ISO, arrivalIso)
             .putString(HaziraAttendanceWidget.KEY_EXIT_ISO, exitIso)
-            .putBoolean(HaziraAttendanceWidget.KEY_USE_24H, Boolean.TRUE.equals(use24Hour))
-            .apply();
+            .putBoolean(HaziraAttendanceWidget.KEY_USE_24H, Boolean.TRUE.equals(use24Hour));
+
+        // Optional Shape Clock customization fields
+        JSObject wc = call.getObject("widgetConfig");
+        if (wc != null) {
+            if (wc.has("layout")) editor.putString(HaziraAttendanceWidget.KEY_LAYOUT, wc.getString("layout", "duo"));
+            if (wc.has("primaryShape")) editor.putString(HaziraAttendanceWidget.KEY_PRIMARY_SHAPE, wc.getString("primaryShape", "cookie9"));
+            if (wc.has("secondaryShape")) editor.putString(HaziraAttendanceWidget.KEY_SECONDARY_SHAPE, wc.getString("secondaryShape", "clover4"));
+            if (wc.has("showCardBackground")) editor.putBoolean(HaziraAttendanceWidget.KEY_SHOW_CARD_BG, wc.getBoolean("showCardBackground", true));
+            if (wc.has("showDateLabel")) editor.putBoolean(HaziraAttendanceWidget.KEY_SHOW_DATE, wc.getBoolean("showDateLabel", true));
+            if (wc.has("showComplianceNote")) editor.putBoolean(HaziraAttendanceWidget.KEY_SHOW_FOOTER, wc.getBoolean("showComplianceNote", true));
+        }
+
+        // Optional resolved palette colors for exact 1-to-1 theme matching
+        JSObject colors = call.getObject("colors");
+        if (colors != null) {
+            putIfPresent(editor, colors, "shapeFill", HaziraAttendanceWidget.KEY_SHAPE_FILL);
+            putIfPresent(editor, colors, "shapeText", HaziraAttendanceWidget.KEY_SHAPE_TEXT);
+            putIfPresent(editor, colors, "secondaryFill", HaziraAttendanceWidget.KEY_SECONDARY_FILL);
+            putIfPresent(editor, colors, "secondaryText", HaziraAttendanceWidget.KEY_SECONDARY_TEXT);
+            putIfPresent(editor, colors, "cardBg", HaziraAttendanceWidget.KEY_CARD_BG);
+            putIfPresent(editor, colors, "cardStroke", HaziraAttendanceWidget.KEY_CARD_STROKE);
+            putIfPresent(editor, colors, "surfaceText", HaziraAttendanceWidget.KEY_SURFACE_TEXT);
+            putIfPresent(editor, colors, "surfaceMuted", HaziraAttendanceWidget.KEY_SURFACE_MUTED);
+            putIfPresent(editor, colors, "handColor", HaziraAttendanceWidget.KEY_HAND_COLOR);
+            putIfPresent(editor, colors, "tickColor", HaziraAttendanceWidget.KEY_TICK_COLOR);
+            putIfPresent(editor, colors, "successColor", HaziraAttendanceWidget.KEY_SUCCESS_COLOR);
+            putIfPresent(editor, colors, "errorColor", HaziraAttendanceWidget.KEY_ERROR_COLOR);
+        }
+
+        editor.apply();
 
         HaziraAttendanceWidget.scheduleMidnightReset(context);
+        HaziraAttendanceWidget.scheduleAnalogTickIfNeeded(context);
         HaziraAttendanceWidget.updateAllWidgets(context);
         call.resolve();
+    }
+
+    private static void putIfPresent(SharedPreferences.Editor editor, JSObject obj, String jsKey, String prefKey) {
+        if (obj.has(jsKey)) {
+            String value = obj.getString(jsKey, "");
+            if (value != null && !value.isEmpty()) {
+                editor.putString(prefKey, value);
+            }
+        }
     }
 
     @PluginMethod
@@ -50,5 +95,32 @@ public class HaziraWidgetBridgePlugin extends Plugin {
         result.put("arrivalIso", prefs.getString(HaziraAttendanceWidget.KEY_ARRIVAL_ISO, ""));
         result.put("exitIso", prefs.getString(HaziraAttendanceWidget.KEY_EXIT_ISO, ""));
         call.resolve(result);
+    }
+
+    @PluginMethod
+    public void consumePendingRoute(PluginCall call) {
+        String tab = pendingTab;
+        pendingTab = null;
+        JSObject result = new JSObject();
+        result.put("tab", tab != null ? tab : "");
+        call.resolve(result);
+    }
+
+    @PluginMethod
+    public void setSystemBarsAppearance(PluginCall call) {
+        Boolean isDark = call.getBoolean("isDark", false);
+        Activity activity = getActivity();
+        if (activity != null) {
+            activity.runOnUiThread(() -> {
+                Window window = activity.getWindow();
+                WindowInsetsControllerCompat controller = new WindowInsetsControllerCompat(
+                    window, window.getDecorView()
+                );
+                boolean lightIcons = !Boolean.TRUE.equals(isDark);
+                controller.setAppearanceLightStatusBars(lightIcons);
+                controller.setAppearanceLightNavigationBars(lightIcons);
+            });
+        }
+        call.resolve();
     }
 }

@@ -141,7 +141,7 @@ export function SettingsModal({
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-black/50 backdrop-blur-xs p-0 sm:p-4 pt-safe"
+      className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-black/50 backdrop-blur-xs p-0 sm:p-4"
       role="dialog"
       aria-modal="true"
       aria-labelledby="settings-modal-title"
@@ -151,10 +151,13 @@ export function SettingsModal({
         className="w-full sm:max-w-3xl max-h-full sm:max-h-[90vh] h-[100dvh] sm:h-auto bg-md-surface text-md-on-surface rounded-none sm:rounded-[32px] flex flex-col overflow-hidden shadow-2xl"
         onClick={(e) => e.stopPropagation()}
       >
-        {/* Top bar (respects Android status bar safe-area inset) */}
+        {/* Top bar (blends seamlessly behind the Android status bar) */}
         <div
           className="px-6 pb-4 flex items-center justify-between border-b border-md-outline-variant/50 shrink-0"
-          style={{ paddingTop: 'max(1.25rem, calc(env(safe-area-inset-top, 0px) + 0.75rem))' }}
+          style={{
+            paddingTop:
+              'max(1.25rem, calc(max(env(safe-area-inset-top, 0px), var(--native-safe-top, 0px)) + 0.75rem))',
+          }}
         >
           <div>
             <h2 id="settings-modal-title" className="font-display font-bold text-2xl">
@@ -592,10 +595,10 @@ export function SettingsModal({
                 </div>
               </section>
               <p className="text-xs text-md-on-surface-variant bg-md-surface-container-low rounded-2xl px-4 py-3 leading-relaxed">
-                To add the interactive Entry/Exit widget to your Android home screen: long-press an
-                empty area on your home screen, open <strong className="text-md-on-surface">Widgets</strong>,
-                and place <strong className="text-md-on-surface">HAZIRA KHATA</strong>. Tap the Entry box to
-                record arrival (+1 min safety) and Exit to log departure; both reset to --:-- at 12:00 AM daily.
+                Every layout, shape, color role, fill style, and toggle above syncs live to your
+                Android home screen widget. To customize from your home screen, long-press the
+                widget and tap <strong className="text-md-on-surface">Settings</strong> (or tap the
+                gear icon in the widget header).
               </p>
             </div>
           )}

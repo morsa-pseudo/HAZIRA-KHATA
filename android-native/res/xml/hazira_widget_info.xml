@@ -8,4 +8,6 @@
     android:initialLayout="@layout/hazira_widget"
     android:resizeMode="horizontal|vertical"
     android:widgetCategory="home_screen"
+    android:configure="com.hazirakhata.app.MainActivity"
+    android:widgetFeatures="reconfigurable"
     android:description="@string/hazira_widget_description" />
