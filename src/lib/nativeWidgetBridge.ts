@@ -39,7 +39,8 @@ interface NativeWidgetPlugin {
     arrivalIso: string;
     exitIso: string;
   }>;
-  consumePendingRoute?(): Promise<{ tab: string }>;
+  consumePendingRoute?(): Promise<{ tab: string; configuringWidget?: boolean }>;
+  confirmWidgetConfigure?(): Promise<{ finished: boolean }>;
   setSystemBarsAppearance?(payload: { isDark: boolean }): Promise<void>;
 }
 
@@ -165,6 +166,17 @@ export async function consumeNativePendingRoute(): Promise<string | null> {
     return res?.tab ? res.tab : null;
   } catch {
     return null;
+  }
+}
+
+export async function confirmNativeWidgetConfigure(): Promise<boolean> {
+  const plugin = getPlugin();
+  if (!plugin || typeof plugin.confirmWidgetConfigure !== 'function') return false;
+  try {
+    const res = await plugin.confirmWidgetConfigure();
+    return Boolean(res?.finished);
+  } catch {
+    return false;
   }
 }
 

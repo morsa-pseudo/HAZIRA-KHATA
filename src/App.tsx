@@ -11,6 +11,7 @@ import {
   getMonthKey,
 } from './lib/attendanceMath';
 import {
+  confirmNativeWidgetConfigure,
   consumeNativePendingRoute,
   pullTodayFromNativeWidget,
   pushTodayToNativeWidget,
@@ -188,6 +189,15 @@ export default function App() {
     setProfile(nextProfile);
     setProfileModalOpen(false);
     showToast(`Profile saved for ${nextProfile.name}`);
+  };
+
+  const handleSaveWidget = async () => {
+    await pushTodayToNativeWidget(todayKey, todayRecord, settings.widget);
+    const finished = await confirmNativeWidgetConfigure();
+    if (!finished) {
+      setSettingsOpen(false);
+      showToast('Widget saved');
+    }
   };
 
   const showToast = useCallback((message: string, durationMs = 2000) => {
@@ -604,6 +614,7 @@ export default function App() {
         onClose={() => setSettingsOpen(false)}
         onUpdateSettings={setSettings}
         onSaveProfile={handleSaveProfile}
+        onSaveWidget={handleSaveWidget}
       />
 
       <LeaveModal

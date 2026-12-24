@@ -1,7 +1,9 @@
 package com.hazirakhata.app;
 
 import android.app.Activity;
+import android.appwidget.AppWidgetManager;
 import android.content.Context;
+import android.content.Intent;
 import android.content.SharedPreferences;
 import android.view.Window;
 
@@ -17,6 +19,7 @@ import com.getcapacitor.annotation.CapacitorPlugin;
 public class HaziraWidgetBridgePlugin extends Plugin {
 
     public static volatile String pendingTab = null;
+    public static volatile int pendingAppWidgetId = AppWidgetManager.INVALID_APPWIDGET_ID;
 
     @PluginMethod
     public void syncTodayState(PluginCall call) {
@@ -103,6 +106,32 @@ public class HaziraWidgetBridgePlugin extends Plugin {
         pendingTab = null;
         JSObject result = new JSObject();
         result.put("tab", tab != null ? tab : "");
+        result.put("configuringWidget", pendingAppWidgetId != AppWidgetManager.INVALID_APPWIDGET_ID);
+        call.resolve(result);
+    }
+
+    @PluginMethod
+    public void confirmWidgetConfigure(PluginCall call) {
+        Context context = getContext();
+        HaziraAttendanceWidget.scheduleMidnightReset(context);
+        HaziraAttendanceWidget.scheduleAnalogTickIfNeeded(context);
+        HaziraAttendanceWidget.updateAllWidgets(context);
+
+        final int widgetId = pendingAppWidgetId;
+        Activity activity = getActivity();
+        JSObject result = new JSObject();
+        if (activity != null && widgetId != AppWidgetManager.INVALID_APPWIDGET_ID) {
+            pendingAppWidgetId = AppWidgetManager.INVALID_APPWIDGET_ID;
+            activity.runOnUiThread(() -> {
+                Intent resultValue = new Intent();
+                resultValue.putExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, widgetId);
+                activity.setResult(Activity.RESULT_OK, resultValue);
+                activity.finish();
+            });
+            result.put("finished", true);
+        } else {
+            result.put("finished", false);
+        }
         call.resolve(result);
     }
 

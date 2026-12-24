@@ -5,66 +5,74 @@ Capacitor bridge plugin, official clean Clock Check adaptive launcher icon,
 and seamless edge-to-edge Android status bar blending into the generated Capacitor project.
 """
 from pathlib import Path
+import re
 import shutil
 
 ROOT = Path(".")
 NATIVE_SRC = ROOT / "android-native"
-IMAGES_DIR = ROOT / "src" / "assets" / "images"
-APP_ICON_FILE = "icon_geometric_navy_1798109420318.jpg"
 ANDROID_MAIN = ROOT / "android" / "app" / "src" / "main"
 JAVA_PKG_DIR = ANDROID_MAIN / "java" / "com" / "hazirakhata" / "app"
 RES_DIR = ANDROID_MAIN / "res"
 
 
 def install_official_app_icon() -> None:
-    src_img = IMAGES_DIR / APP_ICON_FILE
-    if not src_img.exists():
-        print(f"Warning: official icon source missing: {src_img}")
-        return
-
-    mipmap_xxx = RES_DIR / "mipmap-xxxhdpi"
+    """
+    Preserve Capacitor's EXACT original foreground logo (shape, proportions, and blue color)
+    and change ONLY the background layer from white to dark navy blue.
+    """
     mipmap_any = RES_DIR / "mipmap-anydpi-v26"
-    drawable_nodpi = RES_DIR / "drawable-nodpi"
+    drawable_dir = RES_DIR / "drawable"
     values_dir = RES_DIR / "values"
 
-    for d in (mipmap_xxx, mipmap_any, drawable_nodpi, values_dir):
+    for d in (mipmap_any, drawable_dir, values_dir):
         d.mkdir(parents=True, exist_ok=True)
 
-    # Dark navy fallback background behind adaptive foreground
-    colors_path = values_dir / "colors.xml"
-    color_entry = '    <color name="hazira_icon_bg">#071124</color>\n'
-    if colors_path.exists():
-        colors_xml = colors_path.read_text(encoding="utf-8")
-        if "hazira_icon_bg" not in colors_xml:
-            colors_xml = colors_xml.replace("</resources>", f"{color_entry}</resources>")
-            colors_path.write_text(colors_xml, encoding="utf-8")
-    else:
-        colors_path.write_text(
-            f'<?xml version="1.0" encoding="utf-8"?>\n<resources>\n{color_entry}</resources>\n',
-            encoding="utf-8",
-        )
-
-    # Remove Capacitor's placeholder mipmap PNGs across older density buckets
-    for old_dir in RES_DIR.glob("mipmap-*"):
-        if old_dir.name == "mipmap-anydpi-v26":
-            continue
-        for old_name in ("ic_launcher.png", "ic_launcher_round.png", "ic_launcher_foreground.png"):
-            old_file = old_dir / old_name
-            if old_file.exists():
-                old_file.unlink()
-
-    shutil.copy2(src_img, drawable_nodpi / "hazira_icon_raw.jpg")
-    shutil.copy2(src_img, mipmap_xxx / "ic_launcher.jpg")
-    shutil.copy2(src_img, mipmap_xxx / "ic_launcher_round.jpg")
-
-    adaptive_xml = """<?xml version="1.0" encoding="utf-8"?>
-<adaptive-icon xmlns:android="http://schemas.android.com/apk/res/android">
-    <background android:drawable="@color/hazira_icon_bg" />
-    <foreground android:drawable="@drawable/hazira_icon_raw" />
-</adaptive-icon>
+    # Dark navy blue gradient background drawable
+    bg_drawable_xml = """<?xml version="1.0" encoding="utf-8"?>
+<shape xmlns:android="http://schemas.android.com/apk/res/android"
+    android:shape="rectangle">
+    <gradient
+        android:angle="315"
+        android:startColor="#071124"
+        android:endColor="#0E2247"
+        android:type="linear" />
+</shape>
 """
-    (mipmap_any / "ic_launcher.xml").write_text(adaptive_xml, encoding="utf-8")
-    (mipmap_any / "ic_launcher_round.xml").write_text(adaptive_xml, encoding="utf-8")
+    (drawable_dir / "hazira_icon_bg.xml").write_text(bg_drawable_xml, encoding="utf-8")
+
+    # Also override ic_launcher_background color/drawable in case any template references it directly
+    ic_bg_values = values_dir / "ic_launcher_background.xml"
+    ic_bg_values.write_text(
+        '<?xml version="1.0" encoding="utf-8"?>\n<resources>\n    <color name="ic_launcher_background">#071124</color>\n</resources>\n',
+        encoding="utf-8",
+    )
+
+    ic_bg_drawable = drawable_dir / "ic_launcher_background.xml"
+    if ic_bg_drawable.exists():
+        ic_bg_drawable.write_text(bg_drawable_xml, encoding="utf-8")
+
+    # Update ONLY the <background .../> layer inside mipmap-anydpi-v26 adaptive icon XMLs,
+    # keeping Capacitor's original untouched <foreground .../> layer 100% intact.
+    for xml_name in ("ic_launcher.xml", "ic_launcher_round.xml"):
+        xml_path = mipmap_any / xml_name
+        if xml_path.exists():
+            xml_text = xml_path.read_text(encoding="utf-8")
+            updated = re.sub(
+                r'<background\s+android:drawable="[^"]*"\s*/>',
+                '<background android:drawable="@drawable/hazira_icon_bg" />',
+                xml_text,
+            )
+            xml_path.write_text(updated, encoding="utf-8")
+        else:
+            xml_path.write_text(
+                """<?xml version="1.0" encoding="utf-8"?>
+<adaptive-icon xmlns:android="http://schemas.android.com/apk/res/android">
+    <background android:drawable="@drawable/hazira_icon_bg" />
+    <foreground android:drawable="@mipmap/ic_launcher_foreground" />
+</adaptive-icon>
+""",
+                encoding="utf-8",
+            )
 
 
 def write_edge_to_edge_styles() -> None:
@@ -199,7 +207,8 @@ public class MainActivity extends BridgeActivity {
             AppWidgetManager.INVALID_APPWIDGET_ID
         );
         if (widgetId != AppWidgetManager.INVALID_APPWIDGET_ID) {
-            // Confirm widget placement right away so backing out still keeps the widget on Home screen
+            // Track pending widget ID so Save Widget commits RESULT_OK and finishes back to Home screen
+            HaziraWidgetBridgePlugin.pendingAppWidgetId = widgetId;
             Intent resultValue = new Intent();
             resultValue.putExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, widgetId);
             setResult(RESULT_OK, resultValue);

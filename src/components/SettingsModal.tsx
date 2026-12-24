@@ -40,6 +40,7 @@ interface SettingsModalProps {
   onClose: () => void;
   onUpdateSettings: (updater: (prev: AppSettings) => AppSettings) => void;
   onSaveProfile: (profile: UserProfile) => void;
+  onSaveWidget?: () => void;
 }
 
 export function SettingsModal({
@@ -52,6 +53,7 @@ export function SettingsModal({
   onClose,
   onUpdateSettings,
   onSaveProfile,
+  onSaveWidget,
 }: SettingsModalProps) {
   const [activeTab, setActiveTab] = useState<SettingsTabId>(initialTab);
   const [notifFeedback, setNotifFeedback] = useState<string>('');
@@ -607,12 +609,20 @@ export function SettingsModal({
                 </div>
               </section>
               <p className="text-xs text-md-on-surface-variant bg-md-surface-container-low rounded-2xl px-4 py-3 leading-relaxed">
-                Every layout, shape, color role, fill style, and 24-hour setting above syncs live to
-                your Android home screen widget. To edit from the home screen, long-press the widget
-                and tap <strong className="text-md-on-surface">Settings</strong>. The date label and
-                compliance footer options apply to the Home tab card; the home screen widget stays
-                minimal and clean.
+                Every layout, shape, color role, fill style, and 24-hour setting above syncs to your
+                Android home screen widget. Tap <strong className="text-md-on-surface">Save Widget</strong>{' '}
+                below to confirm and keep the widget on your home screen.
               </p>
+
+              <div className="pt-1 flex items-center justify-end gap-3">
+                <button
+                  type="button"
+                  onClick={() => onSaveWidget?.()}
+                  className="min-h-[46px] px-7 rounded-full bg-md-primary text-md-on-primary text-sm font-semibold m3-press hover:brightness-95 cursor-pointer"
+                >
+                  Save Widget
+                </button>
+              </div>
             </div>
           )}
 
