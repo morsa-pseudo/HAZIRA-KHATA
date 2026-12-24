@@ -2,7 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { CalendarDays, FileSpreadsheet, Home, Moon, Settings, Sun } from 'lucide-react';
 import type { AppSettings, AttendanceRecord, UserProfile } from './types/attendance';
 import {
-  applyArrivalSafetyOffset,
+  computeArrivalWithSafetyOffset,
   buildSampleMonthRecords,
   computeMonthSummary,
   evaluateRecord,
@@ -274,7 +274,8 @@ export default function App() {
         if (!widgetState.arrivalIso) return prev;
         const sameArrival = existing?.arrivalTime === widgetState.arrivalIso;
         const sameExit = (existing?.exitTime ?? null) === (widgetState.exitIso ?? null);
-        if (existing && sameArrival && sameExit) return prev;
+        const sameOffset = (existing?.exitSafetyOffsetMinutes ?? 0) === (widgetState.exitSafetyOffsetMinutes ?? 0);
+        if (existing && sameArrival && sameExit && sameOffset) return prev;
         const merged: AttendanceRecord = {
           id: existing?.id ?? `att-${todayKey}`,
           date: todayKey,
@@ -282,6 +283,10 @@ export default function App() {
           arrivalTime: existing?.arrivalTime ?? widgetState.arrivalIso,
           exitTime: widgetState.exitIso ?? existing?.exitTime ?? null,
           note: existing?.note,
+          exitSafetyOffsetMinutes:
+            existing?.arrivalTime != null
+              ? existing.exitSafetyOffsetMinutes
+              : widgetState.exitSafetyOffsetMinutes || undefined,
         };
         return [merged, ...prev.filter((r) => r.date !== todayKey)];
       });
@@ -340,24 +345,28 @@ export default function App() {
   );
 
   const handleRecordArrival = () => {
-    // Safety rule: record arrival 1 minute later than actual tap time
-    const arrivalDt = applyArrivalSafetyOffset(new Date());
+    // Safety rule: record arrival +1m later, EXCEPT at sharp 10:00 AM where
+    // arrival stays 10:00 AM (compliant) and calculated exit gets +1m (6:31 PM).
+    const { arrivalDate, exitSafetyOffsetMinutes } = computeArrivalWithSafetyOffset(new Date());
     const newRecord: AttendanceRecord = {
       id: `att-${todayKey}`,
       date: todayKey,
       status: 'present',
-      arrivalTime: arrivalDt.toISOString(),
+      arrivalTime: arrivalDate.toISOString(),
       exitTime: null,
+      ...(exitSafetyOffsetMinutes > 0 ? { exitSafetyOffsetMinutes } : {}),
     };
     setRecords((prev) => {
       const filtered = prev.filter((r) => r.date !== todayKey);
       return [newRecord, ...filtered];
     });
-    const ev = evaluateRecord(newRecord, arrivalDt, settings.widget.use24Hour);
+    const ev = evaluateRecord(newRecord, arrivalDate, settings.widget.use24Hour);
     showToast(
       ev.isLateArrival
-        ? `Arrival recorded at ${formatTimeDisplay(arrivalDt, settings.widget.use24Hour)} (+1m) · Exit by 6:30 PM`
-        : `Arrival recorded at ${formatTimeDisplay(arrivalDt, settings.widget.use24Hour)} (+1m) · Exit at ${ev.targetExitLabel}`
+        ? `Arrival recorded at ${formatTimeDisplay(arrivalDate, settings.widget.use24Hour)} (+1m) · Exit by 6:30 PM`
+        : exitSafetyOffsetMinutes > 0
+          ? `Arrival recorded at ${formatTimeDisplay(arrivalDate, settings.widget.use24Hour)} · Exit at ${ev.targetExitLabel} (+1m)`
+          : `Arrival recorded at ${formatTimeDisplay(arrivalDate, settings.widget.use24Hour)} (+1m) · Exit at ${ev.targetExitLabel}`
     );
   };
 

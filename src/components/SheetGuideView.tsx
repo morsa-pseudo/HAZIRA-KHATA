@@ -40,7 +40,7 @@ const DEFAULT_COLUMNS = [
   {
     heading: 'Non-Compliance',
     example: '0, 1, or 2',
-    rule: '+1 if Arrival > 10:00 AM, +1 if Exit < 5:30 PM',
+    rule: '+1 if Arrival > 10:00 AM, +1 if Exit < Calculated Exit',
   },
   {
     heading: 'Deducted Leave',

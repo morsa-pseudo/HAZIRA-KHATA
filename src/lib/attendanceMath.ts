@@ -13,6 +13,29 @@ export function applyArrivalSafetyOffset(date: Date = new Date()): Date {
   return new Date(date.getTime() + ENTRY_SAFETY_OFFSET_MINUTES * 60 * 1000);
 }
 
+/**
+ * Apply the +1 minute safety margin on arrival recording:
+ * - At sharp 10:00 AM (10:00:00–10:00:59), keep arrival at 10:00 AM (compliant)
+ *   and apply the +1m safety margin to the calculated exit time (6:31 PM) instead.
+ * - At all other times, record arrival +1 minute later as before.
+ */
+export function computeArrivalWithSafetyOffset(tapDate: Date = new Date()): {
+  arrivalDate: Date;
+  exitSafetyOffsetMinutes: number;
+} {
+  const tapMinutes = tapDate.getHours() * 60 + tapDate.getMinutes();
+  if (tapMinutes === FLEX_END_MINUTES) {
+    return {
+      arrivalDate: new Date(tapDate.getTime()),
+      exitSafetyOffsetMinutes: ENTRY_SAFETY_OFFSET_MINUTES,
+    };
+  }
+  return {
+    arrivalDate: applyArrivalSafetyOffset(tapDate),
+    exitSafetyOffsetMinutes: 0,
+  };
+}
+
 export function formatDayMonthYear(date: Date = new Date()): string {
   const day = date.getDate();
   const month = date.toLocaleDateString('en-US', { month: 'long' });
@@ -117,9 +140,9 @@ export function shiftMonthKey(monthKey: string, delta: number): string {
 
 /**
  * Evaluate a single attendance record against HAZIRA KHATA rules:
- * - Permitted flexible entry: 9:00 AM to 10:00 AM -> Exit = Arrival + 8h 30m
- * - Entry after 10:00 AM -> Non-compliance (calculated exit = 6:30 PM; flexible exit 5:30 PM - 6:30 PM)
- * - Exit before 5:30 PM -> Non-compliance
+ * - Permitted flexible entry: 9:00 AM to 10:00 AM -> Calculated Exit = Arrival + 8h 30m (min 5:30 PM)
+ * - Entry after 10:00 AM -> Non-compliance (calculated exit = 6:30 PM)
+ * - Exit anytime before the Calculated Exit time -> 1 instance of non-compliance
  */
 export function evaluateRecord(
   record: AttendanceRecord,
@@ -164,9 +187,17 @@ export function evaluateRecord(
   const isLateArrival = arrivalMinutes > FLEX_END_MINUTES;
   const isBeforeFlexStart = arrivalMinutes < FLEX_START_MINUTES;
 
+  const exitSafetyMs = Math.max(0, record.exitSafetyOffsetMinutes ?? 0) * 60 * 1000;
+  const rawTargetExit = new Date(
+    arrival.getTime() + SHIFT_DURATION_MINUTES * 60 * 1000 + exitSafetyMs
+  );
+  const minExitFloor = createDateOnKeyAtMinutes(record.date, MIN_EXIT_MINUTES);
   const targetExitTime = isLateArrival
     ? createDateOnKeyAtMinutes(record.date, MAX_NONCOMPLIANT_EXIT_MINUTES)
-    : new Date(arrival.getTime() + SHIFT_DURATION_MINUTES * 60 * 1000);
+    : rawTargetExit.getTime() < minExitFloor.getTime()
+      ? minExitFloor
+      : rawTargetExit;
+  const targetExitLabel = formatTimeDisplay(targetExitTime, use24Hour);
 
   let isEarlyExit = false;
   let workedMinutes: number | null = null;
@@ -174,8 +205,26 @@ export function evaluateRecord(
 
   if (record.exitTime) {
     const exit = new Date(record.exitTime);
-    const exitMinutes = exit.getHours() * 60 + exit.getMinutes();
-    isEarlyExit = exitMinutes < MIN_EXIT_MINUTES;
+    const exitMinuteStamp = new Date(
+      exit.getFullYear(),
+      exit.getMonth(),
+      exit.getDate(),
+      exit.getHours(),
+      exit.getMinutes(),
+      0,
+      0
+    ).getTime();
+    const targetMinuteStamp = new Date(
+      targetExitTime.getFullYear(),
+      targetExitTime.getMonth(),
+      targetExitTime.getDate(),
+      targetExitTime.getHours(),
+      targetExitTime.getMinutes(),
+      0,
+      0
+    ).getTime();
+    // Leaving anytime before the calculated exit time counts as 1 non-compliance
+    isEarlyExit = exitMinuteStamp < targetMinuteStamp;
     workedMinutes = Math.max(0, (exit.getTime() - arrival.getTime()) / 60000);
     remainingMinutes = 0;
   } else {
@@ -191,11 +240,11 @@ export function evaluateRecord(
 
   let complianceSummary = 'On time';
   if (isLateArrival && isEarlyExit) {
-    complianceSummary = 'Late arrival · Early exit';
+    complianceSummary = `Late arrival · Early exit (<${targetExitLabel})`;
   } else if (isLateArrival) {
     complianceSummary = 'Late arrival (after 10:00 AM)';
   } else if (isEarlyExit) {
-    complianceSummary = 'Early exit (before 5:30 PM)';
+    complianceSummary = `Early exit (before ${targetExitLabel})`;
   } else if (!record.exitTime) {
     complianceSummary = remainingMinutes === 0 ? 'Eligible to leave' : 'In office';
   }
@@ -213,7 +262,7 @@ export function evaluateRecord(
     isEarlyExit,
     nonComplianceCount,
     targetExitTime,
-    targetExitLabel: formatTimeDisplay(targetExitTime, use24Hour),
+    targetExitLabel,
     workedMinutes,
     remainingMinutes,
     isBeforeFlexStart,
@@ -280,7 +329,7 @@ export function exportRecordsToCsv(records: AttendanceRecord[], use24Hour = fals
     'Actual Exit Time',
     'Worked Hours',
     'Late Arrival (>10:00 AM)',
-    'Early Exit (<5:30 PM)',
+    'Early Exit (<Calculated Exit)',
     'Non-Compliance Count',
     'Notes',
   ];

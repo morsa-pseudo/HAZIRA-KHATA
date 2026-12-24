@@ -28,6 +28,7 @@ public class HaziraWidgetBridgePlugin extends Plugin {
         String status = call.getString("status", "none");
         String arrivalIso = call.getString("arrivalIso", "");
         String exitIso = call.getString("exitIso", "");
+        int exitSafetyOffsetMinutes = call.getInt("exitSafetyOffsetMinutes", 0);
         Boolean use24Hour = call.getBoolean("use24Hour", false);
 
         SharedPreferences prefs = context.getSharedPreferences(
@@ -38,6 +39,7 @@ public class HaziraWidgetBridgePlugin extends Plugin {
             .putString(HaziraAttendanceWidget.KEY_STATUS, status)
             .putString(HaziraAttendanceWidget.KEY_ARRIVAL_ISO, arrivalIso)
             .putString(HaziraAttendanceWidget.KEY_EXIT_ISO, exitIso)
+            .putInt(HaziraAttendanceWidget.KEY_EXIT_SAFETY_MIN, exitSafetyOffsetMinutes)
             .putBoolean(HaziraAttendanceWidget.KEY_USE_24H, Boolean.TRUE.equals(use24Hour));
 
         // Optional Shape Clock customization fields
@@ -97,6 +99,7 @@ public class HaziraWidgetBridgePlugin extends Plugin {
         result.put("status", prefs.getString(HaziraAttendanceWidget.KEY_STATUS, "none"));
         result.put("arrivalIso", prefs.getString(HaziraAttendanceWidget.KEY_ARRIVAL_ISO, ""));
         result.put("exitIso", prefs.getString(HaziraAttendanceWidget.KEY_EXIT_ISO, ""));
+        result.put("exitSafetyOffsetMinutes", prefs.getInt(HaziraAttendanceWidget.KEY_EXIT_SAFETY_MIN, 0));
         call.resolve(result);
     }
 

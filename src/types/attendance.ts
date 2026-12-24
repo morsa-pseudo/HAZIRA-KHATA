@@ -19,6 +19,8 @@ export interface AttendanceRecord {
   exitTime: string | null;
   /** Optional leave reason or daily remark */
   note?: string;
+  /** Optional +1m safety margin applied to calculated exit instead of arrival (used at sharp 10:00 AM) */
+  exitSafetyOffsetMinutes?: number;
 }
 
 export type ExpressiveShapeId =

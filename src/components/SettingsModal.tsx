@@ -317,7 +317,7 @@ export function SettingsModal({
                     Enable Reminders
                   </h3>
                   <p className="text-xs text-md-on-surface-variant mt-0.5">
-                    Get gentle alerts for entry cutoff, 5:30 PM minimum exit, and 8h 30m completion
+                    Get gentle alerts for entry cutoff, calculated exit, and early exit guard
                   </p>
                 </div>
                 <div className="flex items-center gap-3 shrink-0">
@@ -418,16 +418,16 @@ export function SettingsModal({
                 <div className="p-5 flex items-center justify-between gap-4">
                   <div className="min-w-0">
                     <div className="text-sm font-medium text-md-on-surface">
-                      5:30 PM minimum exit guard
+                      Early exit guard
                     </div>
                     <div className="text-xs text-md-on-surface-variant">
-                      Remind that leaving earlier than 5:30 PM counts as non-compliance
+                      Remind that leaving earlier than your calculated 8h 30m exit counts as non-compliance
                     </div>
                   </div>
                   <SwitchToggle
                     checked={settings.notifications.minExitReminder}
                     onChange={(minExitReminder) => updateNotifications({ minExitReminder })}
-                    label="Toggle 5:30 PM reminder"
+                    label="Toggle early exit guard reminder"
                   />
                 </div>
               </div>

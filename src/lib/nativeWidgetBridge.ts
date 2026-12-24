@@ -21,6 +21,7 @@ interface NativeWidgetPlugin {
     status: string;
     arrivalIso: string;
     exitIso: string;
+    exitSafetyOffsetMinutes?: number;
     use24Hour: boolean;
     widgetConfig?: Pick<
       WidgetConfig,
@@ -38,6 +39,7 @@ interface NativeWidgetPlugin {
     status: string;
     arrivalIso: string;
     exitIso: string;
+    exitSafetyOffsetMinutes?: number;
   }>;
   consumePendingRoute?(): Promise<{ tab: string; configuringWidget?: boolean }>;
   confirmWidgetConfigure?(): Promise<{ finished: boolean }>;
@@ -118,6 +120,7 @@ export async function pushTodayToNativeWidget(
       status: todayRecord?.status ?? 'none',
       arrivalIso: todayRecord?.arrivalTime ?? '',
       exitIso: todayRecord?.exitTime ?? '',
+      exitSafetyOffsetMinutes: todayRecord?.exitSafetyOffsetMinutes ?? 0,
       use24Hour: widgetConfig.use24Hour,
       widgetConfig: {
         layout: widgetConfig.layout,
@@ -136,7 +139,12 @@ export async function pushTodayToNativeWidget(
 
 export async function pullTodayFromNativeWidget(
   todayKey: string
-): Promise<{ arrivalIso: string | null; exitIso: string | null; status: 'present' | 'leave' | null } | null> {
+): Promise<{
+  arrivalIso: string | null;
+  exitIso: string | null;
+  status: 'present' | 'leave' | null;
+  exitSafetyOffsetMinutes?: number;
+} | null> {
   const plugin = getPlugin();
   if (!plugin) return null;
   try {
@@ -150,6 +158,7 @@ export async function pullTodayFromNativeWidget(
         status: 'present',
         arrivalIso: state.arrivalIso,
         exitIso: state.exitIso || null,
+        exitSafetyOffsetMinutes: state.exitSafetyOffsetMinutes ?? 0,
       };
     }
     return null;

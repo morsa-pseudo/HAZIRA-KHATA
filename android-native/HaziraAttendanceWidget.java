@@ -35,6 +35,7 @@ public class HaziraAttendanceWidget extends AppWidgetProvider {
     public static final String KEY_STATUS = "status";
     public static final String KEY_ARRIVAL_ISO = "arrival_iso";
     public static final String KEY_EXIT_ISO = "exit_iso";
+    public static final String KEY_EXIT_SAFETY_MIN = "exit_safety_min";
     public static final String KEY_USE_24H = "use_24h";
 
     // Shape Clock customization keys (synced from app Settings -> Widget settings)
@@ -60,7 +61,10 @@ public class HaziraAttendanceWidget extends AppWidgetProvider {
     public static final String KEY_ERROR_COLOR = "color_error";
 
     private static final int SHIFT_MINUTES = 8 * 60 + 30;
+    private static final int FLEX_START_MINUTES = 9 * 60;
     private static final int FLEX_END_MINUTES = 10 * 60;
+    private static final int MIN_EXIT_HOUR = 17;
+    private static final int MIN_EXIT_MIN = 30;
     private static final int LATE_EXIT_HOUR = 18;
     private static final int LATE_EXIT_MIN = 30;
 
@@ -107,14 +111,25 @@ public class HaziraAttendanceWidget extends AppWidgetProvider {
             SharedPreferences prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE);
             String existingArrival = prefs.getString(KEY_ARRIVAL_ISO, "");
             if (existingArrival == null || existingArrival.isEmpty()) {
-                // Safety rule: record arrival 1 minute later than actual tap
-                long arrivalMillis = System.currentTimeMillis() + 60_000L;
-                Date arrivalDate = new Date(arrivalMillis);
+                // Safety rule: add +1m to arrival, EXCEPT at sharp 10:00 AM where
+                // arrival stays 10:00 AM (compliant) and calculated exit gets +1m (6:31 PM).
+                Calendar nowCal = Calendar.getInstance();
+                int nowMins = nowCal.get(Calendar.HOUR_OF_DAY) * 60 + nowCal.get(Calendar.MINUTE);
+                Date arrivalDate;
+                int exitSafetyMin;
+                if (nowMins == FLEX_END_MINUTES) {
+                    arrivalDate = nowCal.getTime();
+                    exitSafetyMin = 1;
+                } else {
+                    arrivalDate = new Date(nowCal.getTimeInMillis() + 60_000L);
+                    exitSafetyMin = 0;
+                }
                 prefs.edit()
                     .putString(KEY_DATE, getTodayKey())
                     .putString(KEY_STATUS, "present")
                     .putString(KEY_ARRIVAL_ISO, toIsoString(arrivalDate))
                     .putString(KEY_EXIT_ISO, "")
+                    .putInt(KEY_EXIT_SAFETY_MIN, exitSafetyMin)
                     .apply();
             }
             scheduleMidnightReset(context);
@@ -160,6 +175,7 @@ public class HaziraAttendanceWidget extends AppWidgetProvider {
             .putString(KEY_STATUS, "none")
             .putString(KEY_ARRIVAL_ISO, "")
             .putString(KEY_EXIT_ISO, "")
+            .putInt(KEY_EXIT_SAFETY_MIN, 0)
             .apply();
     }
 
@@ -206,10 +222,11 @@ public class HaziraAttendanceWidget extends AppWidgetProvider {
         int successColor = parseColorSafe(prefs, KEY_SUCCESS_COLOR, "#80DB9C");
         int errorColor = parseColorSafe(prefs, KEY_ERROR_COLOR, "#FFB4AB");
 
+        int exitSafetyMin = prefs.getInt(KEY_EXIT_SAFETY_MIN, 0);
         boolean isLeave = "leave".equals(status);
         Date arrivalDate = (!isLeave && arrivalIso != null && !arrivalIso.isEmpty()) ? parseIsoString(arrivalIso) : null;
         Date actualExitDate = (!isLeave && exitIso != null && !exitIso.isEmpty()) ? parseIsoString(exitIso) : null;
-        Date calcExitDate = (arrivalDate != null) ? calculateExit(arrivalDate) : null;
+        Date calcExitDate = (arrivalDate != null) ? calculateExit(arrivalDate, exitSafetyMin) : null;
         Date displayedExitDate = actualExitDate != null ? actualExitDate : calcExitDate;
 
         String entryClock = isLeave ? "OOO" : (arrivalDate != null ? formatClock(arrivalDate, use24Hour) : "--:--");
@@ -550,7 +567,7 @@ public class HaziraAttendanceWidget extends AppWidgetProvider {
         if (pending != null) alarmManager.cancel(pending);
     }
 
-    private static Date calculateExit(Date arrival) {
+    private static Date calculateExit(Date arrival, int exitSafetyMinutes) {
         Calendar cal = Calendar.getInstance();
         cal.setTime(arrival);
         int mins = cal.get(Calendar.HOUR_OF_DAY) * 60 + cal.get(Calendar.MINUTE);
@@ -561,7 +578,15 @@ public class HaziraAttendanceWidget extends AppWidgetProvider {
             cal.set(Calendar.MILLISECOND, 0);
             return cal.getTime();
         }
-        return new Date(arrival.getTime() + SHIFT_MINUTES * 60_000L);
+        if (mins < FLEX_START_MINUTES) {
+            cal.set(Calendar.HOUR_OF_DAY, MIN_EXIT_HOUR);
+            cal.set(Calendar.MINUTE, MIN_EXIT_MIN);
+            cal.set(Calendar.SECOND, 0);
+            cal.set(Calendar.MILLISECOND, 0);
+            return cal.getTime();
+        }
+        long extraMs = Math.max(0, exitSafetyMinutes) * 60_000L;
+        return new Date(arrival.getTime() + SHIFT_MINUTES * 60_000L + extraMs);
     }
 
     public static String getTodayKey() {

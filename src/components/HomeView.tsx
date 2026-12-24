@@ -173,10 +173,12 @@ export function HomeView({
                   : !hasArrived
                     ? 'Flexible entry window is 9:00 AM to 10:00 AM. Your exit time is calculated 8 hours 30 minutes after arrival.'
                     : evaluatedToday?.isLateArrival
-                      ? 'Arrived after 10:00 AM (non-compliance). You may leave anytime between 5:30 PM and 6:30 PM; calculated exit is set to 6:30 PM.'
+                      ? hasExited && evaluatedToday?.isEarlyExit
+                        ? `Late arrival (after 10:00 AM) and early exit before calculated exit (${evaluatedToday.targetExitLabel}).`
+                        : 'Arrived after 10:00 AM (non-compliance). Calculated exit is set to 6:30 PM; leaving earlier counts as an additional non-compliance.'
                       : hasExited
                         ? evaluatedToday?.isEarlyExit
-                          ? 'Exit recorded before 5:30 PM, which counts as an early exit non-compliance.'
+                          ? `Exit recorded before your calculated exit (${evaluatedToday.targetExitLabel}), which counts as an early exit non-compliance.`
                           : `Worked ${formatDuration(evaluatedToday?.workedMinutes ?? null)} today with compliant timings.`
                         : evaluatedToday?.remainingMinutes === 0
                           ? 'Your 8h 30m shift is complete. Tap Record Exit when you head out.'
@@ -377,7 +379,7 @@ export function HomeView({
             </div>
             <p className="mt-2 text-xs text-md-on-surface-variant tabular-nums">
               {monthSummary.lateArrivals} late (&gt;10:00 AM) · {monthSummary.earlyExits} early
-              (&lt;5:30 PM)
+              (&lt;calc. exit)
             </p>
           </div>
 
