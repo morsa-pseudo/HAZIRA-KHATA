@@ -507,29 +507,41 @@ export function SettingsModal({
                 </div>
               </section>
 
-              {/* Shape Picker (Entry / Primary Shape) */}
-              <section className="pt-4 border-t border-md-outline-variant/40">
-                <h3 className="font-display font-semibold text-sm text-md-on-surface mb-2.5">
-                  {settings.widget.layout === 'duo'
-                    ? 'Entry Shape (Left)'
-                    : settings.widget.layout === 'analog'
-                      ? 'Clock Dial Shape'
-                      : 'Widget Shape'}
-                </h3>
-                <ShapePickerGrid
-                  selected={settings.widget.primaryShape}
-                  onSelect={(primaryShape) => updateWidget({ primaryShape })}
-                  fill="var(--md-primary-container)"
-                  activeFill="var(--md-primary)"
-                />
-              </section>
+              {/* Shape Picker (Primary Shape — all 35 Material 3 Expressive shapes) */}
+              {settings.widget.layout !== 'inline' && (
+                <section className="pt-4 border-t border-md-outline-variant/40">
+                  <div className="flex items-center justify-between mb-2.5">
+                    <h3 className="font-display font-semibold text-sm text-md-on-surface">
+                      {settings.widget.layout === 'duo'
+                        ? 'Entry Shape (Left)'
+                        : settings.widget.layout === 'analog'
+                          ? 'Clock Dial Shape'
+                          : 'Widget Shape'}
+                    </h3>
+                    <span className="text-xs text-md-on-surface-variant">
+                      {EXPRESSIVE_SHAPES.length} shapes
+                    </span>
+                  </div>
+                  <ShapePickerGrid
+                    selected={settings.widget.primaryShape}
+                    onSelect={(primaryShape) => updateWidget({ primaryShape })}
+                    fill="var(--md-primary-container)"
+                    activeFill="var(--md-primary)"
+                  />
+                </section>
+              )}
 
               {/* Second Shape Picker for Duo Mode */}
               {settings.widget.layout === 'duo' && (
                 <section className="pt-4 border-t border-md-outline-variant/40">
-                  <h3 className="font-display font-semibold text-sm text-md-on-surface mb-2.5">
-                    Exit Shape (Right)
-                  </h3>
+                  <div className="flex items-center justify-between mb-2.5">
+                    <h3 className="font-display font-semibold text-sm text-md-on-surface">
+                      Exit Shape (Right)
+                    </h3>
+                    <span className="text-xs text-md-on-surface-variant">
+                      {EXPRESSIVE_SHAPES.length} shapes
+                    </span>
+                  </div>
                   <ShapePickerGrid
                     selected={settings.widget.secondaryShape}
                     onSelect={(secondaryShape) => updateWidget({ secondaryShape })}
@@ -595,10 +607,11 @@ export function SettingsModal({
                 </div>
               </section>
               <p className="text-xs text-md-on-surface-variant bg-md-surface-container-low rounded-2xl px-4 py-3 leading-relaxed">
-                Every layout, shape, color role, fill style, and toggle above syncs live to your
-                Android home screen widget. To customize from your home screen, long-press the
-                widget and tap <strong className="text-md-on-surface">Settings</strong> (or tap the
-                gear icon in the widget header).
+                Every layout, shape, color role, fill style, and 24-hour setting above syncs live to
+                your Android home screen widget. To edit from the home screen, long-press the widget
+                and tap <strong className="text-md-on-surface">Settings</strong>. The date label and
+                compliance footer options apply to the Home tab card; the home screen widget stays
+                minimal and clean.
               </p>
             </div>
           )}
@@ -680,7 +693,7 @@ function ShapePickerGrid({
   activeFill: string;
 }) {
   return (
-    <div className="grid grid-cols-4 sm:grid-cols-8 gap-2">
+    <div className="grid grid-cols-5 sm:grid-cols-7 gap-2 max-h-[280px] overflow-y-auto pr-1">
       {EXPRESSIVE_SHAPES.map((shape) => {
         const active = selected === shape.id;
         return (

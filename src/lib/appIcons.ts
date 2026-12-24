@@ -1,4 +1,4 @@
-import appIconSrc from '../assets/images/icon_clock_check_clean_1798107032090.jpg';
+import appIconSrc from '../assets/images/icon_geometric_navy_1798109420318.jpg';
 
 export function applyBrowserFavicon(): void {
   if (typeof document === 'undefined') return;

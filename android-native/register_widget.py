@@ -10,7 +10,7 @@ import shutil
 ROOT = Path(".")
 NATIVE_SRC = ROOT / "android-native"
 IMAGES_DIR = ROOT / "src" / "assets" / "images"
-APP_ICON_FILE = "icon_clock_check_clean_1798107032090.jpg"
+APP_ICON_FILE = "icon_geometric_navy_1798109420318.jpg"
 ANDROID_MAIN = ROOT / "android" / "app" / "src" / "main"
 JAVA_PKG_DIR = ANDROID_MAIN / "java" / "com" / "hazirakhata" / "app"
 RES_DIR = ANDROID_MAIN / "res"

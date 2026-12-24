@@ -107,6 +107,8 @@ export function ShapeClockWidget({
     : displayedExitDate
       ? formatTimeDisplay(displayedExitDate, config.use24Hour)
       : '--:--';
+  const exitHeadingLabel = actualExitDate ? 'Actual Exit' : 'Exit Target';
+  const duoExitHeadingLabel = actualExitDate ? 'Actual Exit' : 'Exit';
 
   const dateText = formatDayMonthYear(now);
 
@@ -205,10 +207,10 @@ export function ShapeClockWidget({
             size={shapeSize}
           >
             <span
-              className="text-[11px] font-medium tracking-wide opacity-80"
+              className="text-[11px] font-medium tracking-wide opacity-90"
               style={{ color: tones.secondaryText }}
             >
-              Exit
+              {duoExitHeadingLabel}
             </span>
             <span
               className="font-mono font-bold text-2xl leading-tight tabular-nums tracking-tight"
@@ -242,10 +244,10 @@ export function ShapeClockWidget({
           >
             <div className="flex flex-col items-center leading-none">
               <span
-                className="text-[11px] font-medium opacity-75 mb-0.5"
+                className="text-[11px] font-medium opacity-90 mb-0.5"
                 style={{ color: tones.shapeText }}
               >
-                In · Out
+                {actualExitDate ? 'In · Actual Exit' : 'In · Out'}
               </span>
               <span
                 className="font-mono font-bold text-2xl sm:text-3xl tabular-nums tracking-tight"
@@ -290,36 +292,17 @@ export function ShapeClockWidget({
           className="rounded-[24px] px-5 py-4 flex items-center justify-between gap-4 transition-colors duration-200"
           style={{ backgroundColor: tones.shapeFill, color: tones.shapeText }}
         >
-          <div className="flex items-center gap-3 min-w-0">
-            <svg viewBox="0 0 100 100" className="w-10 h-10 shrink-0" aria-hidden="true">
-              <path
-                d={getShapePath(config.primaryShape)}
-                fill={tones.secondaryFill}
-              />
-              <text
-                x="50"
-                y="57"
-                textAnchor="middle"
-                fontSize="30"
-                fontWeight="700"
-                fill={tones.secondaryText}
-                fontFamily="JetBrains Mono, monospace"
-              >
-                {String(now.getHours() % 12 || 12).padStart(2, '0')}
-              </text>
-            </svg>
-            <div className="min-w-0">
-              <div className="text-[11px] opacity-80">Arrival</div>
-              <div className="font-mono font-bold text-lg tabular-nums leading-tight truncate">
-                {arrivalLabel}
-              </div>
+          <div className="flex-1 min-w-0 text-center">
+            <div className="text-[11px] opacity-90">Arrival</div>
+            <div className="font-mono font-bold text-lg tabular-nums leading-tight truncate">
+              {arrivalLabel}
             </div>
           </div>
 
-          <div className="h-8 w-px opacity-25 shrink-0" style={{ backgroundColor: tones.shapeText }} />
+          <div className="h-9 w-px opacity-30 shrink-0" style={{ backgroundColor: tones.shapeText }} />
 
-          <div className="text-right min-w-0">
-            <div className="text-[11px] opacity-80">Exit Target</div>
+          <div className="flex-1 min-w-0 text-center">
+            <div className="text-[11px] opacity-90">{exitHeadingLabel}</div>
             <div className="font-mono font-bold text-lg tabular-nums leading-tight truncate">
               {exitLabel}
             </div>
@@ -414,7 +397,7 @@ export function ShapeClockWidget({
               </div>
             </div>
             <div>
-              <div className="text-[11px] text-md-on-surface-variant">Exit Target</div>
+              <div className="text-[11px] text-md-on-surface-variant">{exitHeadingLabel}</div>
               <div className="font-mono font-semibold text-base tabular-nums text-md-on-surface">
                 {exitLabel}
               </div>

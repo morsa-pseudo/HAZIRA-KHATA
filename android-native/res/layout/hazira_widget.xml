@@ -11,50 +11,16 @@
         android:contentDescription="@null"
         android:scaleType="fitXY" />
 
-    <LinearLayout
+    <FrameLayout
         android:layout_width="match_parent"
         android:layout_height="match_parent"
-        android:orientation="vertical"
-        android:padding="12dp">
-
-        <!-- Header: formatted date + quick Settings gear button -->
-        <LinearLayout
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:layout_marginBottom="4dp"
-            android:gravity="center_vertical"
-            android:orientation="horizontal">
-
-            <TextView
-                android:id="@+id/widget_date"
-                android:layout_width="0dp"
-                android:layout_height="wrap_content"
-                android:layout_weight="1"
-                android:ellipsize="end"
-                android:maxLines="1"
-                android:text="24 December, 2026"
-                android:textColor="#BFC9C0"
-                android:textSize="12sp"
-                android:textStyle="bold" />
-
-            <TextView
-                android:id="@+id/widget_settings_btn"
-                android:layout_width="28dp"
-                android:layout_height="24dp"
-                android:clickable="true"
-                android:focusable="true"
-                android:gravity="center"
-                android:text="⚙"
-                android:textColor="#BFC9C0"
-                android:textSize="14sp" />
-        </LinearLayout>
+        android:padding="10dp">
 
         <!-- LAYOUT 1: DUO (two customizable expressive shapes side-by-side) -->
         <LinearLayout
             android:id="@+id/widget_mode_duo"
             android:layout_width="match_parent"
-            android:layout_height="0dp"
-            android:layout_weight="1"
+            android:layout_height="match_parent"
             android:gravity="center"
             android:orientation="horizontal"
             android:weightSum="2">
@@ -63,7 +29,7 @@
                 android:id="@+id/widget_entry_box"
                 android:layout_width="0dp"
                 android:layout_height="match_parent"
-                android:layout_marginEnd="4dp"
+                android:layout_marginEnd="5dp"
                 android:layout_weight="1"
                 android:clickable="true"
                 android:focusable="true">
@@ -80,7 +46,7 @@
                 android:id="@+id/widget_exit_box"
                 android:layout_width="0dp"
                 android:layout_height="match_parent"
-                android:layout_marginStart="4dp"
+                android:layout_marginStart="5dp"
                 android:layout_weight="1"
                 android:clickable="true"
                 android:focusable="true">
@@ -98,8 +64,7 @@
         <FrameLayout
             android:id="@+id/widget_mode_stacked"
             android:layout_width="match_parent"
-            android:layout_height="0dp"
-            android:layout_weight="1"
+            android:layout_height="match_parent"
             android:visibility="gone">
 
             <ImageView
@@ -137,8 +102,7 @@
         <FrameLayout
             android:id="@+id/widget_mode_inline"
             android:layout_width="match_parent"
-            android:layout_height="0dp"
-            android:layout_weight="1"
+            android:layout_height="match_parent"
             android:visibility="gone">
 
             <ImageView
@@ -172,12 +136,11 @@
             </LinearLayout>
         </FrameLayout>
 
-        <!-- LAYOUT 4: ANALOG (expressive shape dial + clickable Arrival/Exit readouts) -->
+        <!-- LAYOUT 4: ANALOG (expressive shape dial + crisp clickable Arrival/Exit readouts) -->
         <LinearLayout
             android:id="@+id/widget_mode_analog"
             android:layout_width="match_parent"
-            android:layout_height="0dp"
-            android:layout_weight="1"
+            android:layout_height="match_parent"
             android:gravity="center_vertical"
             android:orientation="horizontal"
             android:visibility="gone">
@@ -186,7 +149,7 @@
                 android:id="@+id/widget_analog_img"
                 android:layout_width="0dp"
                 android:layout_height="match_parent"
-                android:layout_weight="1.1"
+                android:layout_weight="1.15"
                 android:contentDescription="Analog Clock Dial"
                 android:scaleType="fitCenter" />
 
@@ -206,23 +169,24 @@
                     android:focusable="true"
                     android:orientation="vertical"
                     android:paddingTop="4dp"
-                    android:paddingBottom="6dp">
+                    android:paddingBottom="8dp">
 
                     <TextView
                         android:id="@+id/widget_analog_entry_label"
                         android:layout_width="wrap_content"
                         android:layout_height="wrap_content"
                         android:text="Entry"
-                        android:textColor="#BFC9C0"
-                        android:textSize="11sp" />
+                        android:textColor="#E1E8E2"
+                        android:textSize="12sp"
+                        android:textStyle="bold" />
 
                     <TextView
                         android:id="@+id/widget_analog_entry_time"
                         android:layout_width="wrap_content"
                         android:layout_height="wrap_content"
                         android:text="--:--"
-                        android:textColor="#E1E8E2"
-                        android:textSize="15sp"
+                        android:textColor="#FFFFFF"
+                        android:textSize="17sp"
                         android:textStyle="bold" />
                 </LinearLayout>
 
@@ -233,59 +197,28 @@
                     android:clickable="true"
                     android:focusable="true"
                     android:orientation="vertical"
-                    android:paddingTop="6dp"
+                    android:paddingTop="8dp"
                     android:paddingBottom="4dp">
 
                     <TextView
                         android:id="@+id/widget_analog_exit_label"
                         android:layout_width="wrap_content"
                         android:layout_height="wrap_content"
-                        android:text="Calc. Exit"
-                        android:textColor="#BFC9C0"
-                        android:textSize="11sp" />
+                        android:text="Exit Target"
+                        android:textColor="#E1E8E2"
+                        android:textSize="12sp"
+                        android:textStyle="bold" />
 
                     <TextView
                         android:id="@+id/widget_analog_exit_time"
                         android:layout_width="wrap_content"
                         android:layout_height="wrap_content"
                         android:text="--:--"
-                        android:textColor="#E1E8E2"
-                        android:textSize="15sp"
+                        android:textColor="#FFFFFF"
+                        android:textSize="17sp"
                         android:textStyle="bold" />
                 </LinearLayout>
             </LinearLayout>
         </LinearLayout>
-
-        <!-- Compliance footer -->
-        <LinearLayout
-            android:id="@+id/widget_footer"
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:layout_marginTop="4dp"
-            android:gravity="center_vertical"
-            android:orientation="horizontal">
-
-            <TextView
-                android:id="@+id/widget_footer_text"
-                android:layout_width="0dp"
-                android:layout_height="wrap_content"
-                android:layout_weight="1"
-                android:ellipsize="end"
-                android:maxLines="1"
-                android:text="Tap Entry to start"
-                android:textColor="#BFC9C0"
-                android:textSize="11sp" />
-
-            <TextView
-                android:id="@+id/widget_footer_badge"
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
-                android:layout_marginStart="6dp"
-                android:text="Non-compliant"
-                android:textColor="#FFB4AB"
-                android:textSize="11sp"
-                android:textStyle="bold"
-                android:visibility="gone" />
-        </LinearLayout>
-    </LinearLayout>
+    </FrameLayout>
 </FrameLayout>

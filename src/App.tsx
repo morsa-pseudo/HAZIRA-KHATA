@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { CalendarDays, FileSpreadsheet, Home, Moon, Settings, Sun } from 'lucide-react';
 import type { AppSettings, AttendanceRecord, UserProfile } from './types/attendance';
 import {
@@ -122,6 +122,10 @@ export default function App() {
   const [leaveModalOpen, setLeaveModalOpen] = useState(false);
   const [editingRecord, setEditingRecord] = useState<AttendanceRecord | null>(null);
   const [toast, setToast] = useState<string | null>(null);
+  const [toastVisible, setToastVisible] = useState(false);
+  const toastHideTimerRef = useRef<number | null>(null);
+  const toastRemoveTimerRef = useRef<number | null>(null);
+  const toastEnterRafRef = useRef<number | null>(null);
 
   const resolvedDark =
     settings.themeMode === 'dark' || (settings.themeMode === 'system' && systemDark);
@@ -186,11 +190,43 @@ export default function App() {
     showToast(`Profile saved for ${nextProfile.name}`);
   };
 
-  const showToast = useCallback((message: string, durationMs = 3000) => {
+  const showToast = useCallback((message: string, durationMs = 2000) => {
+    if (toastHideTimerRef.current !== null) {
+      window.clearTimeout(toastHideTimerRef.current);
+      toastHideTimerRef.current = null;
+    }
+    if (toastRemoveTimerRef.current !== null) {
+      window.clearTimeout(toastRemoveTimerRef.current);
+      toastRemoveTimerRef.current = null;
+    }
+    if (toastEnterRafRef.current !== null) {
+      window.cancelAnimationFrame(toastEnterRafRef.current);
+      toastEnterRafRef.current = null;
+    }
+
     setToast(message);
-    window.setTimeout(() => {
-      setToast((prev) => (prev === message ? null : prev));
+    setToastVisible(false);
+    toastEnterRafRef.current = window.requestAnimationFrame(() => {
+      setToastVisible(true);
+      toastEnterRafRef.current = null;
+    });
+
+    toastHideTimerRef.current = window.setTimeout(() => {
+      setToastVisible(false);
+      toastHideTimerRef.current = null;
+      toastRemoveTimerRef.current = window.setTimeout(() => {
+        setToast(null);
+        toastRemoveTimerRef.current = null;
+      }, 450);
     }, durationMs);
+  }, []);
+
+  useEffect(() => {
+    return () => {
+      if (toastHideTimerRef.current !== null) window.clearTimeout(toastHideTimerRef.current);
+      if (toastRemoveTimerRef.current !== null) window.clearTimeout(toastRemoveTimerRef.current);
+      if (toastEnterRafRef.current !== null) window.cancelAnimationFrame(toastEnterRafRef.current);
+    };
   }, []);
 
   // Refresh todayKey automatically at midnight or when returning from background
@@ -334,7 +370,7 @@ export default function App() {
   const handleOpenSheetRecords = () => {
     const trimmedUrl = settings.googleSheetUrl.trim();
     if (!trimmedUrl) {
-      showToast('Please add your Google sheet link first', 3000);
+      showToast('Please add your Google sheet link first', 2000);
       return;
     }
     const anchor = document.createElement('a');
@@ -544,12 +580,14 @@ export default function App() {
         </div>
       </nav>
 
-      {/* Subtle Toast Notification */}
+      {/* Subtle Toast Notification with smooth fade-in and fade-out */}
       {toast && (
         <div
           role="status"
           aria-live="polite"
-          className="fixed bottom-24 md:bottom-6 left-1/2 -translate-x-1/2 z-50 px-5 py-3 rounded-2xl bg-md-on-surface text-md-surface text-sm font-medium shadow-lg max-w-[90vw] text-center"
+          className={`fixed bottom-24 md:bottom-6 left-1/2 -translate-x-1/2 z-50 px-5 py-3 rounded-2xl bg-md-on-surface text-md-surface text-sm font-medium shadow-lg max-w-[90vw] text-center transition-all duration-[450ms] ease-out pointer-events-none ${
+            toastVisible ? 'opacity-100 translate-y-0' : 'opacity-0 translate-y-2'
+          }`}
         >
           {toast}
         </div>
