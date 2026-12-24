@@ -1,7 +1,11 @@
 import { useEffect, useState } from 'react';
 import { SlidersHorizontal } from 'lucide-react';
 import type { EvaluatedAttendance, WidgetConfig } from '../types/attendance';
-import { formatTimeDisplay, formatTimeParts } from '../lib/attendanceMath';
+import {
+  formatDayMonthYear,
+  formatTimeDisplay,
+  formatTimeParts,
+} from '../lib/attendanceMath';
 import { ExpressiveShapeContainer, getShapePath } from './ExpressiveShapes';
 
 interface ShapeClockWidgetProps {
@@ -65,19 +69,34 @@ export function ShapeClockWidget({
   const [now, setNow] = useState(() => new Date());
 
   useEffect(() => {
-    const id = window.setInterval(() => setNow(new Date()), 1000);
-    return () => window.clearInterval(id);
+    const tick = () => setNow(new Date());
+    const id = window.setInterval(tick, 1000);
+    const onVisible = () => {
+      if (document.visibilityState === 'visible') tick();
+    };
+    document.addEventListener('visibilitychange', onVisible);
+    window.addEventListener('focus', tick);
+    return () => {
+      window.clearInterval(id);
+      document.removeEventListener('visibilitychange', onVisible);
+      window.removeEventListener('focus', tick);
+    };
   }, []);
 
   const tones = getToneColors(config);
   const arrivalDate = evaluatedToday?.record.arrivalTime
     ? new Date(evaluatedToday.record.arrivalTime)
     : null;
+  const actualExitDate = evaluatedToday?.record.exitTime
+    ? new Date(evaluatedToday.record.exitTime)
+    : null;
   const isLeave = evaluatedToday?.record.status === 'leave';
-  const targetExitDate = evaluatedToday?.targetExitTime ?? null;
+  // Show actual exit once recorded, otherwise calculated exit
+  const displayedExitDate = actualExitDate ?? evaluatedToday?.targetExitTime ?? null;
+  const targetExitDate = displayedExitDate;
 
   const arrivalParts = formatTimeParts(arrivalDate, config.use24Hour);
-  const exitParts = formatTimeParts(targetExitDate, config.use24Hour);
+  const exitParts = formatTimeParts(displayedExitDate, config.use24Hour);
   const arrivalLabel = isLeave
     ? 'OOO'
     : arrivalDate
@@ -85,22 +104,20 @@ export function ShapeClockWidget({
       : '--:--';
   const exitLabel = isLeave
     ? 'Leave'
-    : targetExitDate
-      ? formatTimeDisplay(targetExitDate, config.use24Hour)
+    : displayedExitDate
+      ? formatTimeDisplay(displayedExitDate, config.use24Hour)
       : '--:--';
 
-  const dateText = now.toLocaleDateString('en-US', {
-    weekday: 'short',
-    month: 'short',
-    day: 'numeric',
-  });
+  const dateText = formatDayMonthYear(now);
 
   const complianceText = isLeave
     ? 'Out of Office'
     : evaluatedToday?.isLateArrival
-      ? 'Late entry · Exit by 6:30 PM'
-      : evaluatedToday?.record.exitTime
-        ? evaluatedToday.isEarlyExit
+      ? actualExitDate
+        ? 'Late entry · Exit recorded'
+        : 'Late entry · Exit by 6:30 PM'
+      : actualExitDate
+        ? evaluatedToday?.isEarlyExit
           ? 'Early exit logged'
           : 'Shift complete'
         : arrivalDate
@@ -115,7 +132,7 @@ export function ShapeClockWidget({
   const minuteAngle = (minutes + seconds / 60) * 6;
   const secondAngle = seconds * 6;
 
-  // Target exit hand marker on analog clock
+  // Target/actual exit hand marker on analog clock
   const exitMarkerAngle = targetExitDate
     ? ((targetExitDate.getHours() % 12) + targetExitDate.getMinutes() / 60) * 30
     : null;
@@ -133,22 +150,18 @@ export function ShapeClockWidget({
     <div className={`${cardSurfaceClass} transition-colors duration-200`}>
       <div className="flex items-center justify-between mb-3 gap-2">
         <div className="min-w-0">
-          <div className="text-xs font-medium text-md-on-surface-variant flex items-center gap-1.5">
-            <span>Shape Clock Widget</span>
-            {config.showDateLabel && (
-              <>
-                <span aria-hidden="true">·</span>
-                <span className="truncate">{dateText}</span>
-              </>
-            )}
-          </div>
+          {config.showDateLabel && (
+            <div className="text-sm font-medium text-md-on-surface-variant truncate">
+              {dateText}
+            </div>
+          )}
         </div>
         {onOpenWidgetSettings && (
           <button
             type="button"
             onClick={onOpenWidgetSettings}
             className="min-h-[36px] min-w-[36px] px-2.5 inline-flex items-center gap-1.5 rounded-full text-xs font-medium text-md-on-surface-variant hover:bg-md-surface-container-high hover:text-md-on-surface m3-press whitespace-nowrap shrink-0 cursor-pointer"
-            title="Customize Shape Clock widget"
+            title="Customize widget"
           >
             <SlidersHorizontal className="w-3.5 h-3.5" />
             <span>Customize</span>

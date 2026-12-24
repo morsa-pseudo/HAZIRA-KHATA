@@ -3,7 +3,7 @@ import {
   CalendarOff,
   ChevronLeft,
   ChevronRight,
-  Download,
+  ExternalLink,
   Pencil,
   Plus,
   Sparkles,
@@ -11,7 +11,6 @@ import {
 import type { AttendanceRecord, MonthlySummary } from '../types/attendance';
 import {
   evaluateRecord,
-  exportRecordsToCsv,
   formatDuration,
   formatMonthLabel,
   formatPrettyDate,
@@ -25,6 +24,8 @@ interface HistoryViewProps {
   onChangeMonth: (monthKey: string) => void;
   monthSummary: MonthlySummary;
   use24Hour: boolean;
+  googleSheetUrl: string;
+  onOpenSheetRecords: () => void;
   onEditRecord: (record: AttendanceRecord) => void;
   onOpenLeaveModal: () => void;
   onLoadSampleMonth: () => void;
@@ -38,6 +39,7 @@ export function HistoryView({
   onChangeMonth,
   monthSummary,
   use24Hour,
+  onOpenSheetRecords,
   onEditRecord,
   onOpenLeaveModal,
   onLoadSampleMonth,
@@ -69,38 +71,24 @@ export function HistoryView({
     }
   }, [evaluatedMonthRecords, filter]);
 
-  const handleExportCsv = () => {
-    const monthRecords = records.filter((r) => r.date.startsWith(selectedMonth));
-    const csv = exportRecordsToCsv(monthRecords, use24Hour);
-    const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement('a');
-    a.href = url;
-    a.download = `hazira-khata-${selectedMonth}.csv`;
-    document.body.appendChild(a);
-    a.click();
-    document.body.removeChild(a);
-    URL.revokeObjectURL(url);
-  };
-
   return (
     <div className="space-y-5">
-      {/* Month Bar & Actions */}
-      <div className="bg-md-surface-container-low rounded-[28px] p-5 sm:p-6 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-        <div className="flex items-center gap-2">
+      {/* Month Bar & Actions (Centered alignment) */}
+      <div className="bg-md-surface-container-low rounded-[28px] p-5 sm:p-6 flex flex-col items-center justify-center text-center gap-4">
+        <div className="flex items-center justify-center gap-2 sm:gap-4 w-full">
           <button
             type="button"
             onClick={() => onChangeMonth(shiftMonthKey(selectedMonth, -1))}
             aria-label="Previous month"
-            className="w-11 h-11 rounded-full hover:bg-md-surface-container-high flex items-center justify-center m3-press cursor-pointer"
+            className="w-11 h-11 rounded-full hover:bg-md-surface-container-high flex items-center justify-center m3-press cursor-pointer shrink-0"
           >
             <ChevronLeft className="w-5 h-5" />
           </button>
-          <div className="min-w-[160px] text-center sm:text-left">
-            <h1 className="font-display font-bold text-xl text-md-on-surface">
+          <div className="min-w-[168px] text-center">
+            <h1 className="font-display font-bold text-xl sm:text-2xl text-md-on-surface">
               {formatMonthLabel(selectedMonth)}
             </h1>
-            <p className="text-xs text-md-on-surface-variant tabular-nums">
+            <p className="text-xs text-md-on-surface-variant tabular-nums mt-0.5">
               {monthSummary.presentDays} present · {monthSummary.leaveDays} leave ·{' '}
               {monthSummary.deductedLeaves} deducted
             </p>
@@ -109,29 +97,28 @@ export function HistoryView({
             type="button"
             onClick={() => onChangeMonth(shiftMonthKey(selectedMonth, 1))}
             aria-label="Next month"
-            className="w-11 h-11 rounded-full hover:bg-md-surface-container-high flex items-center justify-center m3-press cursor-pointer"
+            className="w-11 h-11 rounded-full hover:bg-md-surface-container-high flex items-center justify-center m3-press cursor-pointer shrink-0"
           >
             <ChevronRight className="w-5 h-5" />
           </button>
         </div>
 
-        <div className="flex flex-wrap items-center gap-2">
+        <div className="flex flex-wrap items-center justify-center gap-2.5">
           <button
             type="button"
             onClick={onOpenLeaveModal}
-            className="min-h-[44px] px-4 rounded-full bg-md-tertiary-container text-md-on-tertiary-container text-sm font-medium inline-flex items-center gap-1.5 m3-press cursor-pointer whitespace-nowrap shrink-0"
+            className="min-h-[44px] px-5 rounded-full bg-md-tertiary-container text-md-on-tertiary-container text-sm font-medium inline-flex items-center gap-1.5 m3-press cursor-pointer whitespace-nowrap shrink-0"
           >
             <CalendarOff className="w-4 h-4" />
-            <span>Log Leave</span>
+            <span>Record Leave</span>
           </button>
           <button
             type="button"
-            onClick={handleExportCsv}
-            disabled={evaluatedMonthRecords.length === 0}
-            className="min-h-[44px] px-4 rounded-full bg-md-primary text-md-on-primary text-sm font-medium inline-flex items-center gap-1.5 m3-press cursor-pointer disabled:opacity-45 disabled:cursor-not-allowed whitespace-nowrap shrink-0"
+            onClick={onOpenSheetRecords}
+            className="min-h-[44px] px-5 rounded-full bg-md-primary text-md-on-primary text-sm font-medium inline-flex items-center gap-1.5 m3-press cursor-pointer whitespace-nowrap shrink-0"
           >
-            <Download className="w-4 h-4" />
-            <span>Export CSV</span>
+            <ExternalLink className="w-4 h-4" />
+            <span>Records</span>
           </button>
         </div>
       </div>

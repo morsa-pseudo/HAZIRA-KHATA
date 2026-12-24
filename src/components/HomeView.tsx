@@ -1,15 +1,17 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import {
   AlertTriangle,
+  BedDouble,
   CalendarOff,
+  ChevronLeft,
+  ChevronRight,
+  Flag,
   LogIn,
   LogOut,
   Pencil,
-  ShieldAlert,
 } from 'lucide-react';
 import type {
   AttendanceRecord,
-  EvaluatedAttendance,
   MonthlySummary,
   UserProfile,
   WidgetConfig,
@@ -17,16 +19,19 @@ import type {
 import {
   NON_COMPLIANCE_PER_LEAVE,
   SHIFT_DURATION_MINUTES,
+  evaluateRecord,
   formatDuration,
   formatMonthLabel,
   formatTimeDisplay,
+  shiftMonthKey,
 } from '../lib/attendanceMath';
 import { ShapeClockWidget } from './ShapeClockWidget';
 
 interface HomeViewProps {
   profile: UserProfile | null;
   todayRecord: AttendanceRecord | null;
-  evaluatedToday: EvaluatedAttendance | null;
+  homeMonthKey: string;
+  onChangeHomeMonth: (monthKey: string) => void;
   monthSummary: MonthlySummary;
   widgetConfig: WidgetConfig;
   use24Hour: boolean;
@@ -37,10 +42,22 @@ interface HomeViewProps {
   onOpenWidgetSettings: () => void;
 }
 
+function SleepingBedIcon({ className = 'w-6 h-6' }: { className?: string }) {
+  return (
+    <span className={`relative inline-flex items-end justify-center ${className}`} aria-hidden="true">
+      <BedDouble className="w-5 h-5" strokeWidth={1.9} />
+      <span className="absolute -top-1 -right-1.5 text-[9px] font-bold leading-none tracking-tight">
+        Zz
+      </span>
+    </span>
+  );
+}
+
 export function HomeView({
   profile,
   todayRecord,
-  evaluatedToday,
+  homeMonthKey,
+  onChangeHomeMonth,
   monthSummary,
   widgetConfig,
   use24Hour,
@@ -52,17 +69,36 @@ export function HomeView({
 }: HomeViewProps) {
   const [now, setNow] = useState(() => new Date());
 
+  // Tick every second + refresh immediately when returning from background/other apps
   useEffect(() => {
-    const id = window.setInterval(() => setNow(new Date()), 15000);
-    return () => window.clearInterval(id);
+    const syncNow = () => setNow(new Date());
+    const id = window.setInterval(syncNow, 1000);
+    const onVisibility = () => {
+      if (document.visibilityState === 'visible') syncNow();
+    };
+    document.addEventListener('visibilitychange', onVisibility);
+    window.addEventListener('focus', syncNow);
+    return () => {
+      window.clearInterval(id);
+      document.removeEventListener('visibilitychange', onVisibility);
+      window.removeEventListener('focus', syncNow);
+    };
   }, []);
+
+  // Recompute live evaluation against current clock time so Elapsed bar always updates
+  const evaluatedToday = useMemo(
+    () => (todayRecord ? evaluateRecord(todayRecord, now, use24Hour) : null),
+    [todayRecord, now, use24Hour]
+  );
 
   const isLeaveToday = todayRecord?.status === 'leave';
   const hasArrived = Boolean(todayRecord?.arrivalTime) && !isLeaveToday;
   const hasExited = Boolean(todayRecord?.exitTime) && !isLeaveToday;
 
   const progressPct = (() => {
-    if (!hasArrived || !evaluatedToday?.workedMinutes) return 0;
+    if (!hasArrived || evaluatedToday?.workedMinutes === null || evaluatedToday?.workedMinutes === undefined) {
+      return 0;
+    }
     return Math.min(100, Math.round((evaluatedToday.workedMinutes / SHIFT_DURATION_MINUTES) * 100));
   })();
 
@@ -87,18 +123,20 @@ export function HomeView({
 
   return (
     <div className="space-y-6">
-      {/* Top User Identity Card (Welcome, Name in bold, Staff ID in smaller regular font) */}
-      <section className="bg-md-surface-container-low rounded-[28px] px-5 py-4 sm:px-6 sm:py-5">
+      {/* Top User Identity Card (larger Welcome + Name matching hero heading size) */}
+      <section className="bg-md-surface-container-low rounded-[28px] px-6 py-5 sm:px-7 sm:py-6">
         <div className="min-w-0">
-          <div className="text-xs sm:text-sm font-normal text-md-on-surface-variant">
+          <div className="text-base sm:text-lg font-medium text-md-on-surface-variant leading-snug">
             Welcome
           </div>
-          <div className="font-display font-bold text-lg sm:text-xl text-md-on-surface truncate leading-tight">
+          <div className="font-display font-bold text-3xl sm:text-4xl text-md-on-surface break-words leading-[1.15] tracking-tight mt-0.5">
             {profile?.name || 'Your Name'}
           </div>
-          <div className="mt-0.5 text-xs sm:text-sm font-normal text-md-on-surface-variant truncate">
-            Staff ID: {profile?.staffId || '—'}
-          </div>
+          {profile?.staffId ? (
+            <div className="mt-1.5 text-sm font-normal text-md-on-surface-variant break-words">
+              {profile.staffId}
+            </div>
+          ) : null}
         </div>
       </section>
 
@@ -141,7 +179,7 @@ export function HomeView({
                           ? 'Exit recorded before 5:30 PM, which counts as an early exit non-compliance.'
                           : `Worked ${formatDuration(evaluatedToday?.workedMinutes ?? null)} today with compliant timings.`
                         : evaluatedToday?.remainingMinutes === 0
-                          ? `Your 8h 30m shift is complete. Tap Record Exit when you head out.`
+                          ? 'Your 8h 30m shift is complete. Tap Record Exit when you head out.'
                           : `${formatDuration(evaluatedToday?.remainingMinutes ?? null)} remaining to reach your calculated exit time.`}
               </p>
             </div>
@@ -172,7 +210,7 @@ export function HomeView({
               </div>
             </div>
 
-            {/* Shift Progress Bar when arrived */}
+            {/* Live Shift Progress Bar */}
             {hasArrived && (
               <div className="mt-5">
                 <div className="flex items-center justify-between text-xs text-md-on-surface-variant mb-2">
@@ -196,7 +234,7 @@ export function HomeView({
             )}
           </div>
 
-          {/* Primary Action Buttons (Thumb-friendly 52px height, M3 Expressive morph radius) */}
+          {/* Primary Action Buttons */}
           <div className="mt-7 flex flex-col sm:flex-row items-stretch sm:items-center gap-3">
             {!hasArrived && !isLeaveToday && (
               <button
@@ -251,19 +289,9 @@ export function HomeView({
               <span>Record Leave</span>
             </button>
           </div>
-
-          {hasArrived && !hasExited && evaluatedToday?.isLateArrival && (
-            <div className="mt-4 flex items-start gap-2.5 text-xs text-md-on-error-container bg-md-error-container/70 rounded-2xl px-4 py-3">
-              <AlertTriangle className="w-4 h-4 shrink-0 mt-0.5 text-md-error" />
-              <span>
-                Arrival after 10:00 AM is counted as 1 non-compliance. Every 3 non-compliances deduct
-                1 day of leave.
-              </span>
-            </div>
-          )}
         </section>
 
-        {/* Right Column: Live Shape Clock Widget Preview */}
+        {/* Right Column: Live Widget Preview */}
         <section className="lg:col-span-5 flex flex-col justify-between gap-4">
           <div className="flex-1 flex flex-col justify-center bg-md-surface-container rounded-[32px] p-5 sm:p-6">
             <ShapeClockWidget
@@ -282,12 +310,30 @@ export function HomeView({
         </section>
       </div>
 
-      {/* Monthly Overview: 3 Core Required Metric Cards */}
+      {/* Monthly Overview with Month Switcher Arrows */}
       <section aria-label="Monthly attendance summary">
-        <div className="flex items-baseline justify-between mb-3 px-1">
-          <h2 className="font-display font-semibold text-lg text-md-on-surface">
-            {formatMonthLabel(monthSummary.monthKey)}
-          </h2>
+        <div className="flex flex-wrap items-center justify-between gap-2 mb-3 px-1">
+          <div className="flex items-center gap-1">
+            <button
+              type="button"
+              onClick={() => onChangeHomeMonth(shiftMonthKey(homeMonthKey, -1))}
+              aria-label="Previous month"
+              className="w-9 h-9 rounded-full hover:bg-md-surface-container-high inline-flex items-center justify-center text-md-on-surface-variant hover:text-md-on-surface m3-press cursor-pointer"
+            >
+              <ChevronLeft className="w-5 h-5" />
+            </button>
+            <h2 className="font-display font-semibold text-lg text-md-on-surface px-1">
+              {formatMonthLabel(homeMonthKey)}
+            </h2>
+            <button
+              type="button"
+              onClick={() => onChangeHomeMonth(shiftMonthKey(homeMonthKey, 1))}
+              aria-label="Next month"
+              className="w-9 h-9 rounded-full hover:bg-md-surface-container-high inline-flex items-center justify-center text-md-on-surface-variant hover:text-md-on-surface m3-press cursor-pointer"
+            >
+              <ChevronRight className="w-5 h-5" />
+            </button>
+          </div>
           <span className="text-xs text-md-on-surface-variant tabular-nums">
             {monthSummary.presentDays} {monthSummary.presentDays === 1 ? 'day' : 'days'} attended
             {monthSummary.avgWorkedMinutes > 0 &&
@@ -300,7 +346,7 @@ export function HomeView({
           <div className="bg-md-surface-container-low rounded-[28px] p-5 sm:p-6 flex flex-col justify-between">
             <div className="flex items-center justify-between">
               <span className="text-sm font-medium text-md-on-surface-variant">Total leave</span>
-              <CalendarOff className="w-5 h-5 text-md-tertiary" aria-hidden="true" />
+              <SleepingBedIcon className="w-6 h-6 text-md-tertiary" />
             </div>
             <div className="mt-4 flex items-baseline gap-2">
               <span className="font-display font-bold text-4xl tabular-nums text-md-on-surface">
@@ -335,7 +381,7 @@ export function HomeView({
             </p>
           </div>
 
-          {/* Card 3: Leaves deducted due to Non-compliance (exact requested label) */}
+          {/* Card 3: Leaves deducted due to Non-compliance with Red Flag icon */}
           <div
             className={`rounded-[28px] p-5 sm:p-6 flex flex-col justify-between ${
               monthSummary.deductedLeaves > 0
@@ -353,10 +399,8 @@ export function HomeView({
               >
                 Leaves deducted due to Non-compliance
               </span>
-              <ShieldAlert
-                className={`w-5 h-5 shrink-0 ${
-                  monthSummary.deductedLeaves > 0 ? 'text-md-error' : 'text-md-on-surface-variant'
-                }`}
+              <Flag
+                className="w-5 h-5 shrink-0 text-red-500 fill-red-500/85"
                 aria-hidden="true"
               />
             </div>
@@ -397,6 +441,15 @@ export function HomeView({
           </div>
         </div>
       </section>
+
+      {/* Persistent non-compliance policy warning banner */}
+      <div className="flex items-start gap-2.5 text-xs text-md-on-error-container bg-md-error-container/70 rounded-2xl px-4 py-3">
+        <AlertTriangle className="w-4 h-4 shrink-0 mt-0.5 text-md-error" />
+        <span>
+          Arrival after 10:00 AM is counted as 1 non-compliance. Every 3 non-compliances deduct 1
+          day of leave.
+        </span>
+      </div>
     </div>
   );
 }

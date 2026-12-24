@@ -52,6 +52,7 @@ jobs:
             npx cap add android
           fi
           npx cap sync android
+          python3 android-native/register_widget.py
 
       - name: Build debug APK
         working-directory: android

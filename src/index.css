@@ -470,9 +470,15 @@
   transform: scale(0.97);
 }
 
-/* Safe area helper for mobile bottom nav */
+/* Safe area helpers for mobile status bar and gesture navigation */
+.pt-safe {
+  padding-top: env(safe-area-inset-top, 0px);
+}
 .pb-safe {
   padding-bottom: env(safe-area-inset-bottom, 0px);
+}
+.mt-safe {
+  margin-top: env(safe-area-inset-top, 0px);
 }
 
 @media (prefers-reduced-motion: reduce) {

@@ -1,7 +1,8 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import { CalendarDays, FileSpreadsheet, Home, Moon, Settings, Sun } from 'lucide-react';
 import type { AppSettings, AttendanceRecord, UserProfile } from './types/attendance';
 import {
+  applyArrivalSafetyOffset,
   buildSampleMonthRecords,
   computeMonthSummary,
   evaluateRecord,
@@ -9,6 +10,10 @@ import {
   getLocalDateKey,
   getMonthKey,
 } from './lib/attendanceMath';
+import {
+  pullTodayFromNativeWidget,
+  pushTodayToNativeWidget,
+} from './lib/nativeWidgetBridge';
 import { HomeView } from './components/HomeView';
 import { HistoryView } from './components/HistoryView';
 import { SheetGuideView } from './components/SheetGuideView';
@@ -81,10 +86,10 @@ function loadInitialProfile(): UserProfile | null {
     const raw = window.localStorage.getItem(PROFILE_STORAGE_KEY);
     if (!raw) return null;
     const parsed = JSON.parse(raw);
-    if (parsed && typeof parsed.name === 'string' && typeof parsed.staffId === 'string') {
+    if (parsed && typeof parsed.name === 'string') {
       const name = parsed.name.trim();
-      const staffId = parsed.staffId.trim();
-      if (name && staffId) return { name, staffId };
+      const staffId = typeof parsed.staffId === 'string' ? parsed.staffId.trim() : '';
+      if (name) return { name, staffId };
     }
     return null;
   } catch {
@@ -100,7 +105,9 @@ export default function App() {
   );
   const [records, setRecords] = useState<AttendanceRecord[]>(loadInitialRecords);
   const [settings, setSettings] = useState<AppSettings>(loadInitialSettings);
+  const [homeMonthKey, setHomeMonthKey] = useState<string>(() => getMonthKey());
   const [selectedMonth, setSelectedMonth] = useState<string>(() => getMonthKey());
+  const [todayKey, setTodayKey] = useState<string>(() => getLocalDateKey());
   const [systemDark, setSystemDark] = useState<boolean>(() =>
     typeof window !== 'undefined'
       ? window.matchMedia('(prefers-color-scheme: dark)').matches
@@ -112,9 +119,6 @@ export default function App() {
   const [leaveModalOpen, setLeaveModalOpen] = useState(false);
   const [editingRecord, setEditingRecord] = useState<AttendanceRecord | null>(null);
   const [toast, setToast] = useState<string | null>(null);
-
-  const todayKey = getLocalDateKey();
-  const currentMonthKey = getMonthKey();
 
   const resolvedDark =
     settings.themeMode === 'dark' || (settings.themeMode === 'system' && systemDark);
@@ -173,26 +177,85 @@ export default function App() {
     showToast(`Profile saved for ${nextProfile.name}`);
   };
 
-  const showToast = (message: string) => {
+  const showToast = useCallback((message: string, durationMs = 3000) => {
     setToast(message);
     window.setTimeout(() => {
       setToast((prev) => (prev === message ? null : prev));
-    }, 3200);
-  };
+    }, durationMs);
+  }, []);
+
+  // Refresh todayKey automatically at midnight or when returning from background
+  useEffect(() => {
+    const checkDateRollover = () => {
+      const nextKey = getLocalDateKey();
+      setTodayKey((prev) => (prev === nextKey ? prev : nextKey));
+    };
+    const id = window.setInterval(checkDateRollover, 15000);
+    const onVisible = () => {
+      if (document.visibilityState === 'visible') checkDateRollover();
+    };
+    document.addEventListener('visibilitychange', onVisible);
+    window.addEventListener('focus', checkDateRollover);
+    return () => {
+      window.clearInterval(id);
+      document.removeEventListener('visibilitychange', onVisible);
+      window.removeEventListener('focus', checkDateRollover);
+    };
+  }, []);
 
   const todayRecord = useMemo(
     () => records.find((r) => r.date === todayKey) ?? null,
     [records, todayKey]
   );
 
+  // Pull any taps made directly on the Android Home Screen Widget when opening/resuming app
+  useEffect(() => {
+    const syncFromWidget = async () => {
+      const widgetState = await pullTodayFromNativeWidget(todayKey);
+      if (!widgetState) return;
+      setRecords((prev) => {
+        const existing = prev.find((r) => r.date === todayKey);
+        if (widgetState.status === 'leave') return prev;
+        if (!widgetState.arrivalIso) return prev;
+        const sameArrival = existing?.arrivalTime === widgetState.arrivalIso;
+        const sameExit = (existing?.exitTime ?? null) === (widgetState.exitIso ?? null);
+        if (existing && sameArrival && sameExit) return prev;
+        const merged: AttendanceRecord = {
+          id: existing?.id ?? `att-${todayKey}`,
+          date: todayKey,
+          status: 'present',
+          arrivalTime: existing?.arrivalTime ?? widgetState.arrivalIso,
+          exitTime: widgetState.exitIso ?? existing?.exitTime ?? null,
+          note: existing?.note,
+        };
+        return [merged, ...prev.filter((r) => r.date !== todayKey)];
+      });
+    };
+    syncFromWidget();
+    const onVisible = () => {
+      if (document.visibilityState === 'visible') syncFromWidget();
+    };
+    document.addEventListener('visibilitychange', onVisible);
+    window.addEventListener('focus', syncFromWidget);
+    return () => {
+      document.removeEventListener('visibilitychange', onVisible);
+      window.removeEventListener('focus', syncFromWidget);
+    };
+  }, [todayKey]);
+
+  // Push today's record back to the Android Home Screen Widget whenever it changes
+  useEffect(() => {
+    pushTodayToNativeWidget(todayKey, todayRecord, settings.widget.use24Hour);
+  }, [todayKey, todayRecord, settings.widget.use24Hour]);
+
   const evaluatedToday = useMemo(
     () => (todayRecord ? evaluateRecord(todayRecord, new Date(), settings.widget.use24Hour) : null),
     [todayRecord, settings.widget.use24Hour]
   );
 
-  const currentMonthSummary = useMemo(
-    () => computeMonthSummary(records, currentMonthKey),
-    [records, currentMonthKey]
+  const homeMonthSummary = useMemo(
+    () => computeMonthSummary(records, homeMonthKey),
+    [records, homeMonthKey]
   );
 
   const historyMonthSummary = useMemo(
@@ -206,23 +269,24 @@ export default function App() {
   );
 
   const handleRecordArrival = () => {
-    const now = new Date();
+    // Safety rule: record arrival 1 minute later than actual tap time
+    const arrivalDt = applyArrivalSafetyOffset(new Date());
     const newRecord: AttendanceRecord = {
       id: `att-${todayKey}`,
       date: todayKey,
       status: 'present',
-      arrivalTime: now.toISOString(),
+      arrivalTime: arrivalDt.toISOString(),
       exitTime: null,
     };
     setRecords((prev) => {
       const filtered = prev.filter((r) => r.date !== todayKey);
       return [newRecord, ...filtered];
     });
-    const ev = evaluateRecord(newRecord, now, settings.widget.use24Hour);
+    const ev = evaluateRecord(newRecord, arrivalDt, settings.widget.use24Hour);
     showToast(
       ev.isLateArrival
-        ? `Arrival recorded at ${formatTimeDisplay(now, settings.widget.use24Hour)} · Non-compliant (exit by 6:30 PM)`
-        : `Arrival recorded at ${formatTimeDisplay(now, settings.widget.use24Hour)} · Exit eligible at ${ev.targetExitLabel}`
+        ? `Arrival recorded at ${formatTimeDisplay(arrivalDt, settings.widget.use24Hour)} (+1m) · Exit by 6:30 PM`
+        : `Arrival recorded at ${formatTimeDisplay(arrivalDt, settings.widget.use24Hour)} (+1m) · Exit at ${ev.targetExitLabel}`
     );
   };
 
@@ -240,6 +304,21 @@ export default function App() {
         ? `Exit recorded at ${formatTimeDisplay(now, settings.widget.use24Hour)} · Early exit non-compliance`
         : `Exit recorded at ${formatTimeDisplay(now, settings.widget.use24Hour)} · Shift complete`
     );
+  };
+
+  const handleOpenSheetRecords = () => {
+    const trimmedUrl = settings.googleSheetUrl.trim();
+    if (!trimmedUrl) {
+      showToast('Please add your Google sheet link first', 3000);
+      return;
+    }
+    const anchor = document.createElement('a');
+    anchor.href = trimmedUrl;
+    anchor.target = '_blank';
+    anchor.rel = 'noopener noreferrer';
+    document.body.appendChild(anchor);
+    anchor.click();
+    document.body.removeChild(anchor);
   };
 
   const handleSaveLeaveDates = (dates: string[], note: string) => {
@@ -299,9 +378,9 @@ export default function App() {
 
   return (
     <div className="min-h-screen bg-md-surface text-md-on-surface flex flex-col">
-      {/* Compact Sticky Top App Bar (3-zone contract: Brand — Nav — Gear Action) */}
-      <header className="sticky top-0 z-30 h-14 sm:h-16 bg-md-surface/90 backdrop-blur-md border-b border-md-outline-variant/40">
-        <div className="max-w-6xl mx-auto h-full px-4 sm:px-6 flex items-center justify-between gap-8">
+      {/* Compact Sticky Top App Bar with Android status-bar safe-area clearance */}
+      <header className="sticky top-0 z-30 bg-md-surface/92 backdrop-blur-md border-b border-md-outline-variant/40 pt-safe">
+        <div className="max-w-6xl mx-auto h-14 sm:h-16 px-4 sm:px-6 flex items-center justify-between gap-8">
           <button
             type="button"
             onClick={() => setRoute('home')}
@@ -357,13 +436,14 @@ export default function App() {
       </header>
 
       {/* Main Content */}
-      <main className="flex-1 w-full max-w-6xl mx-auto px-4 sm:px-6 pt-5 sm:pt-7 pb-24 md:pb-12">
+      <main className="flex-1 w-full max-w-6xl mx-auto px-4 sm:px-6 pt-5 sm:pt-7 pb-28 md:pb-12">
         {route === 'home' && (
           <HomeView
             profile={profile}
             todayRecord={todayRecord}
-            evaluatedToday={evaluatedToday}
-            monthSummary={currentMonthSummary}
+            homeMonthKey={homeMonthKey}
+            onChangeHomeMonth={setHomeMonthKey}
+            monthSummary={homeMonthSummary}
             widgetConfig={settings.widget}
             use24Hour={settings.widget.use24Hour}
             onRecordArrival={handleRecordArrival}
@@ -381,6 +461,8 @@ export default function App() {
             onChangeMonth={setSelectedMonth}
             monthSummary={historyMonthSummary}
             use24Hour={settings.widget.use24Hour}
+            googleSheetUrl={settings.googleSheetUrl}
+            onOpenSheetRecords={handleOpenSheetRecords}
             onEditRecord={setEditingRecord}
             onOpenLeaveModal={() => setLeaveModalOpen(true)}
             onLoadSampleMonth={handleLoadSampleMonth}
@@ -399,12 +481,12 @@ export default function App() {
         )}
       </main>
 
-      {/* Mobile Fixed Bottom Navigation Bar (Material 3 Expressive Navigation Bar) */}
+      {/* Mobile Fixed Bottom Navigation Bar (slightly larger Material 3 Expressive tabs) */}
       <nav
         aria-label="Mobile navigation"
-        className="md:hidden fixed bottom-0 left-0 right-0 z-30 h-16 pb-safe bg-md-surface-container-low/95 backdrop-blur-md border-t border-md-outline-variant/50"
+        className="md:hidden fixed bottom-0 left-0 right-0 z-30 pb-safe bg-md-surface-container-low/95 backdrop-blur-md border-t border-md-outline-variant/50"
       >
-        <div className="grid grid-cols-3 h-full max-w-md mx-auto">
+        <div className="grid grid-cols-3 h-[74px] max-w-md mx-auto">
           {navItems.map((item) => {
             const Icon = item.icon;
             const active = route === item.id;
@@ -413,19 +495,19 @@ export default function App() {
                 key={item.id}
                 type="button"
                 onClick={() => setRoute(item.id)}
-                className="flex flex-col items-center justify-center gap-0.5 cursor-pointer"
+                className="flex flex-col items-center justify-center gap-1 cursor-pointer"
               >
                 <span
-                  className={`w-14 h-7 rounded-full flex items-center justify-center transition-colors ${
+                  className={`w-16 h-8 rounded-full flex items-center justify-center transition-colors ${
                     active
                       ? 'bg-md-primary-container text-md-on-primary-container'
                       : 'text-md-on-surface-variant'
                   }`}
                 >
-                  <Icon className="w-[18px] h-[18px]" />
+                  <Icon className="w-[21px] h-[21px]" />
                 </span>
                 <span
-                  className={`text-[11px] font-medium ${
+                  className={`text-xs font-medium leading-tight ${
                     active ? 'text-md-on-surface' : 'text-md-on-surface-variant'
                   }`}
                 >
@@ -442,7 +524,7 @@ export default function App() {
         <div
           role="status"
           aria-live="polite"
-          className="fixed bottom-20 md:bottom-6 left-1/2 -translate-x-1/2 z-40 px-5 py-3 rounded-2xl bg-md-on-surface text-md-surface text-sm font-medium shadow-lg max-w-[90vw] text-center"
+          className="fixed bottom-24 md:bottom-6 left-1/2 -translate-x-1/2 z-50 px-5 py-3 rounded-2xl bg-md-on-surface text-md-surface text-sm font-medium shadow-lg max-w-[90vw] text-center"
         >
           {toast}
         </div>

@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { UserRound, X } from 'lucide-react';
 import type { UserProfile } from '../types/attendance';
+import { AutoProfileField } from './AutoProfileField';
 
 interface ProfileSetupModalProps {
   open: boolean;
@@ -39,10 +40,6 @@ export function ProfileSetupModal({
       setError('Please enter your name.');
       return;
     }
-    if (!trimmedId) {
-      setError('Please enter your Staff ID.');
-      return;
-    }
     onSave({ name: trimmedName, staffId: trimmedId });
   };
 
@@ -72,7 +69,7 @@ export function ProfileSetupModal({
               <p className="text-xs text-md-on-surface-variant mt-0.5">
                 {required
                   ? 'Enter your details to display on your attendance card'
-                  : 'Edit the name and Staff ID shown at the top'}
+                  : 'Edit the name and optional note shown at the top'}
               </p>
             </div>
           </div>
@@ -91,30 +88,26 @@ export function ProfileSetupModal({
         <form onSubmit={handleSubmit} className="mt-6 space-y-4">
           <label className="block">
             <span className="text-xs font-medium text-md-on-surface-variant">Full Name</span>
-            <input
-              type="text"
+            <AutoProfileField
               value={name}
-              onChange={(e) => {
-                setName(e.target.value);
+              autoFocus
+              placeholder="e.g. Ikhtiyar Uddin Muhammad bin Bakhtiyar Khilji"
+              onChange={(next) => {
+                setName(next);
                 setError('');
               }}
-              placeholder="e.g. Ayesha Rahman"
-              autoFocus
-              className="mt-1.5 w-full min-h-[48px] px-4 rounded-2xl bg-md-surface-container border border-md-outline-variant text-sm text-md-on-surface placeholder:text-md-on-surface-variant/60"
             />
           </label>
 
           <label className="block">
-            <span className="text-xs font-medium text-md-on-surface-variant">Staff ID</span>
-            <input
-              type="text"
+            <span className="text-xs font-medium text-md-on-surface-variant">Optional note</span>
+            <AutoProfileField
               value={staffId}
-              onChange={(e) => {
-                setStaffId(e.target.value);
+              placeholder="e.g. Commander of Eastern campaign, Ghurid Empire"
+              onChange={(next) => {
+                setStaffId(next);
                 setError('');
               }}
-              placeholder="e.g. EMP-1042"
-              className="mt-1.5 w-full min-h-[48px] px-4 rounded-2xl bg-md-surface-container border border-md-outline-variant text-sm font-mono text-md-on-surface placeholder:text-md-on-surface-variant/60"
             />
           </label>
 

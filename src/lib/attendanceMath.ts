@@ -7,6 +7,18 @@ export const SHIFT_DURATION_MINUTES = 8 * 60 + 30; // 8h 30m
 export const MIN_EXIT_MINUTES = 17 * 60 + 30; // 05:30 PM
 export const MAX_NONCOMPLIANT_EXIT_MINUTES = 18 * 60 + 30; // 06:30 PM
 export const NON_COMPLIANCE_PER_LEAVE = 3;
+export const ENTRY_SAFETY_OFFSET_MINUTES = 1; // Record arrival +1 min later for safety
+
+export function applyArrivalSafetyOffset(date: Date = new Date()): Date {
+  return new Date(date.getTime() + ENTRY_SAFETY_OFFSET_MINUTES * 60 * 1000);
+}
+
+export function formatDayMonthYear(date: Date = new Date()): string {
+  const day = date.getDate();
+  const month = date.toLocaleDateString('en-US', { month: 'long' });
+  const year = date.getFullYear();
+  return `${day} ${month}, ${year}`;
+}
 
 export function getLocalDateKey(date: Date = new Date()): string {
   const y = date.getFullYear();

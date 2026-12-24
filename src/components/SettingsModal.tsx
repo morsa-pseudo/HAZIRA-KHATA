@@ -26,6 +26,7 @@ import type {
 import { PALETTE_OPTIONS } from '../lib/themes';
 import { EXPRESSIVE_SHAPES, getShapePath } from './ExpressiveShapes';
 import { ShapeClockWidget } from './ShapeClockWidget';
+import { AutoProfileField } from './AutoProfileField';
 
 export type SettingsTabId = 'profile' | 'themes' | 'notifications' | 'widget';
 
@@ -118,10 +119,6 @@ export function SettingsModal({
       setProfileError('Please enter your name.');
       return;
     }
-    if (!trimmedId) {
-      setProfileError('Please enter your Staff ID.');
-      return;
-    }
     onSaveProfile({ name: trimmedName, staffId: trimmedId });
     setProfileError('');
     setProfileSaved(true);
@@ -144,24 +141,27 @@ export function SettingsModal({
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-black/50 backdrop-blur-xs p-0 sm:p-4"
+      className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-black/50 backdrop-blur-xs p-0 sm:p-4 pt-safe"
       role="dialog"
       aria-modal="true"
       aria-labelledby="settings-modal-title"
       onClick={onClose}
     >
       <div
-        className="w-full sm:max-w-3xl max-h-[92vh] bg-md-surface text-md-on-surface rounded-t-[32px] sm:rounded-[32px] flex flex-col overflow-hidden shadow-2xl"
+        className="w-full sm:max-w-3xl max-h-full sm:max-h-[90vh] h-[100dvh] sm:h-auto bg-md-surface text-md-on-surface rounded-none sm:rounded-[32px] flex flex-col overflow-hidden shadow-2xl"
         onClick={(e) => e.stopPropagation()}
       >
-        {/* Top bar */}
-        <div className="px-6 pt-5 pb-4 flex items-center justify-between border-b border-md-outline-variant/50 shrink-0">
+        {/* Top bar (respects Android status bar safe-area inset) */}
+        <div
+          className="px-6 pb-4 flex items-center justify-between border-b border-md-outline-variant/50 shrink-0"
+          style={{ paddingTop: 'max(1.25rem, calc(env(safe-area-inset-top, 0px) + 0.75rem))' }}
+        >
           <div>
             <h2 id="settings-modal-title" className="font-display font-bold text-2xl">
               Settings
             </h2>
             <p className="text-xs text-md-on-surface-variant">
-              Personalize appearance, reminders, and your Shape Clock widget
+              Personalize profile, appearance, reminders, and your widget
             </p>
           </div>
           <button
@@ -591,10 +591,16 @@ export function SettingsModal({
                   />
                 </div>
               </section>
+              <p className="text-xs text-md-on-surface-variant bg-md-surface-container-low rounded-2xl px-4 py-3 leading-relaxed">
+                To add the interactive Entry/Exit widget to your Android home screen: long-press an
+                empty area on your home screen, open <strong className="text-md-on-surface">Widgets</strong>,
+                and place <strong className="text-md-on-surface">HAZIRA KHATA</strong>. Tap the Entry box to
+                record arrival (+1 min safety) and Exit to log departure; both reset to --:-- at 12:00 AM daily.
+              </p>
             </div>
           )}
 
-          {/* TAB 4: PROFILE (Edit Name & Staff ID) */}
+          {/* PROFILE TAB */}
           {activeTab === 'profile' && (
             <form
               onSubmit={handleSaveProfileSubmit}
@@ -602,7 +608,7 @@ export function SettingsModal({
             >
               <div>
                 <h3 className="font-display font-semibold text-base text-md-on-surface">
-                  Edit Name &amp; Staff ID
+                  Edit Name &amp; Optional Note
                 </h3>
                 <p className="text-xs text-md-on-surface-variant mt-0.5">
                   Update the details shown in the card at the top of your Home screen
@@ -611,31 +617,27 @@ export function SettingsModal({
 
               <label className="block">
                 <span className="text-xs font-medium text-md-on-surface-variant">Full Name</span>
-                <input
-                  type="text"
+                <AutoProfileField
                   value={draftName}
-                  onChange={(e) => {
-                    setDraftName(e.target.value);
+                  placeholder="e.g. Ikhtiyar Uddin Muhammad bin Bakhtiyar Khilji"
+                  onChange={(next) => {
+                    setDraftName(next);
                     setProfileError('');
                     setProfileSaved(false);
                   }}
-                  placeholder="e.g. Ayesha Rahman"
-                  className="mt-1.5 w-full min-h-[48px] px-4 rounded-2xl bg-md-surface-container border border-md-outline-variant text-sm text-md-on-surface placeholder:text-md-on-surface-variant/60"
                 />
               </label>
 
               <label className="block">
-                <span className="text-xs font-medium text-md-on-surface-variant">Staff ID</span>
-                <input
-                  type="text"
+                <span className="text-xs font-medium text-md-on-surface-variant">Optional note</span>
+                <AutoProfileField
                   value={draftStaffId}
-                  onChange={(e) => {
-                    setDraftStaffId(e.target.value);
+                  placeholder="e.g. Commander of Eastern campaign, Ghurid Empire"
+                  onChange={(next) => {
+                    setDraftStaffId(next);
                     setProfileError('');
                     setProfileSaved(false);
                   }}
-                  placeholder="e.g. EMP-1042"
-                  className="mt-1.5 w-full min-h-[48px] px-4 rounded-2xl bg-md-surface-container border border-md-outline-variant text-sm font-mono text-md-on-surface placeholder:text-md-on-surface-variant/60"
                 />
               </label>
 
