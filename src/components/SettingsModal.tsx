@@ -10,6 +10,7 @@ import {
   UserRound,
   X,
 } from 'lucide-react';
+import { TimePickerField } from './ModernTimePicker';
 import type {
   AppSettings,
   EvaluatedAttendance,
@@ -350,14 +351,16 @@ export function SettingsModal({
                     </div>
                   </div>
                   <div className="flex items-center gap-3 shrink-0">
-                    <input
-                      type="time"
+                    <TimePickerField
+                      label="Arrival Reminder Time"
+                      ariaLabel="Arrival reminder time"
                       value={settings.notifications.arrivalReminderTime}
-                      onChange={(e) =>
-                        updateNotifications({ arrivalReminderTime: e.target.value })
+                      onChange={(arrivalReminderTime) =>
+                        updateNotifications({ arrivalReminderTime })
                       }
-                      aria-label="Arrival reminder time"
-                      className="min-h-[38px] px-2.5 rounded-xl bg-md-surface-container border border-md-outline-variant text-xs font-mono tabular-nums"
+                      use24Hour={settings.widget.use24Hour}
+                      allowClear={false}
+                      compact
                     />
                     <SwitchToggle
                       checked={settings.notifications.arrivalReminder}
@@ -377,12 +380,16 @@ export function SettingsModal({
                     </div>
                   </div>
                   <div className="flex items-center gap-3 shrink-0">
-                    <input
-                      type="time"
+                    <TimePickerField
+                      label="Cutoff Warning Time"
+                      ariaLabel="Cutoff warning time"
                       value={settings.notifications.cutoffWarningTime}
-                      onChange={(e) => updateNotifications({ cutoffWarningTime: e.target.value })}
-                      aria-label="Cutoff warning time"
-                      className="min-h-[38px] px-2.5 rounded-xl bg-md-surface-container border border-md-outline-variant text-xs font-mono tabular-nums"
+                      onChange={(cutoffWarningTime) =>
+                        updateNotifications({ cutoffWarningTime })
+                      }
+                      use24Hour={settings.widget.use24Hour}
+                      allowClear={false}
+                      compact
                     />
                     <SwitchToggle
                       checked={settings.notifications.cutoffWarning}
@@ -579,32 +586,6 @@ export function SettingsModal({
                     checked={settings.widget.use24Hour}
                     onChange={(use24Hour) => updateWidget({ use24Hour })}
                     label="Use 24-hour format"
-                  />
-                </div>
-                <div className="p-4 flex items-center justify-between gap-4">
-                  <div>
-                    <div className="text-sm font-medium">Show date label</div>
-                    <div className="text-xs text-md-on-surface-variant">
-                      Include weekday and date in widget header
-                    </div>
-                  </div>
-                  <SwitchToggle
-                    checked={settings.widget.showDateLabel}
-                    onChange={(showDateLabel) => updateWidget({ showDateLabel })}
-                    label="Show date label"
-                  />
-                </div>
-                <div className="p-4 flex items-center justify-between gap-4">
-                  <div>
-                    <div className="text-sm font-medium">Show compliance footer</div>
-                    <div className="text-xs text-md-on-surface-variant">
-                      Display 8h 30m or non-compliance status line
-                    </div>
-                  </div>
-                  <SwitchToggle
-                    checked={settings.widget.showComplianceNote}
-                    onChange={(showComplianceNote) => updateWidget({ showComplianceNote })}
-                    label="Show compliance footer"
                   />
                 </div>
               </section>

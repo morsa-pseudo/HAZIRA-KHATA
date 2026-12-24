@@ -15,10 +15,200 @@ JAVA_PKG_DIR = ANDROID_MAIN / "java" / "com" / "hazirakhata" / "app"
 RES_DIR = ANDROID_MAIN / "res"
 
 
+CAPACITOR_LOGO_PATH = (
+    "M24,3.7L18.234,9.466L23.959,15.202L20.246,18.914L5.073,3.742L8.786,0.03"
+    "L14.522,5.756L20.284,0L24,3.7Z"
+    "M0.029,8.785L3.742,5.072L18.915,20.245L15.202,23.959L9.47,18.233L3.7,24"
+    "L0,20.285L5.754,14.521L0.029,8.785Z"
+)
+
+# Exact 8-vertex polygons of the two opposing T-like shapes (0..24 coordinate box)
+CAPACITOR_POLYGONS = [
+    [
+        (24.0, 3.7),
+        (18.234, 9.466),
+        (23.959, 15.202),
+        (20.246, 18.914),
+        (5.073, 3.742),
+        (8.786, 0.03),
+        (14.522, 5.756),
+        (20.284, 0.0),
+    ],
+    [
+        (0.029, 8.785),
+        (3.742, 5.072),
+        (18.915, 20.245),
+        (15.202, 23.959),
+        (9.47, 18.233),
+        (3.7, 24.0),
+        (0.0, 20.285),
+        (5.754, 14.521),
+    ],
+]
+
+
+def _point_in_poly(x: float, y: float, poly: list[tuple[float, float]]) -> bool:
+    inside = False
+    n = len(poly)
+    j = n - 1
+    for i in range(n):
+        xi, yi = poly[i]
+        xj, yj = poly[j]
+        if (yi > y) != (yj > y):
+            x_int = (xj - xi) * (y - yi) / (yj - yi) + xi
+            if x < x_int:
+                inside = not inside
+        j = i
+    return inside
+
+
+def _dist_to_poly_edges(x: float, y: float, poly: list[tuple[float, float]]) -> float:
+    best_sq = 1e9
+    n = len(poly)
+    for i in range(n):
+        ax, ay = poly[i]
+        bx, by = poly[(i + 1) % n]
+        abx = bx - ax
+        aby = by - ay
+        ab_len_sq = abx * abx + aby * aby
+        t = ((x - ax) * abx + (y - ay) * aby) / ab_len_sq if ab_len_sq > 0 else 0.0
+        if t < 0.0:
+            t = 0.0
+        elif t > 1.0:
+            t = 1.0
+        dx = x - (ax + t * abx)
+        dy = y - (ay + t * aby)
+        d_sq = dx * dx + dy * dy
+        if d_sq < best_sq:
+            best_sq = d_sq
+    return best_sq ** 0.5
+
+
+def _write_png_rgba(path: Path, width: int, height: int, raw_rows: bytes) -> None:
+    import struct
+    import zlib
+
+    def chunk(tag: bytes, data: bytes) -> bytes:
+        return (
+            struct.pack(">I", len(data))
+            + tag
+            + data
+            + struct.pack(">I", zlib.crc32(tag + data) & 0xFFFFFFFF)
+        )
+
+    ihdr = struct.pack(">IIBBBBB", width, height, 8, 6, 0, 0, 0)
+    idat = zlib.compress(raw_rows, level=6)
+    png = b"\x89PNG\r\n\x1a\n" + chunk(b"IHDR", ihdr) + chunk(b"IDAT", idat) + chunk(b"IEND", b"")
+    path.write_bytes(png)
+
+
+def _render_icon_png(path: Path, size: int, logo_scale_frac: float, round_mask: bool = False, transparent_bg: bool = False) -> None:
+    import math
+
+    scale = (size * logo_scale_frac) / 24.0
+    offset = (size - 24.0 * scale) * 0.5
+    inv_scale = 1.0 / scale
+    half = size * 0.5
+    max_r = size * 0.5 - 1.0
+
+    # Precompute gradient and glow constants
+    bg_r0, bg_g0, bg_b0 = 6.0, 16.0, 36.0     # #061024
+    bg_r1, bg_g1, bg_b1 = 13.0, 34.0, 70.0    # #0D2246
+    fg_r, fg_g, fg_b = 89.0, 196.0, 255.0     # #59C4FF
+    gl_r, gl_g, gl_b = 42.0, 174.0, 255.0     # #2AAEFF
+
+    aa_width = 0.75 * inv_scale
+    glow_sigma1 = 1.65
+    glow_sigma2 = 4.2
+    rows = bytearray()
+
+    for py in range(size):
+        rows.append(0)  # PNG filter type 0
+        ly = (py + 0.5 - offset) * inv_scale
+        vy = (py + 0.5) / size
+        for px in range(size):
+            if round_mask:
+                r_dist = math.hypot(px + 0.5 - half, py + 0.5 - half)
+                mask_a = max(0.0, min(1.0, (max_r + 0.5 - r_dist)))
+                if mask_a <= 0.0:
+                    rows.extend((0, 0, 0, 0))
+                    continue
+            else:
+                mask_a = 1.0
+
+            lx = (px + 0.5 - offset) * inv_scale
+            vx = (px + 0.5) / size
+
+            # Minimum signed distance to either T-like shape
+            min_edge = 1e9
+            inside = False
+            for poly in CAPACITOR_POLYGONS:
+                d = _dist_to_poly_edges(lx, ly, poly)
+                if d < min_edge:
+                    min_edge = d
+                if not inside and _point_in_poly(lx, ly, poly):
+                    inside = True
+
+            sdf = -min_edge if inside else min_edge
+
+            # Soft glowing halo directly around the T-like shapes
+            pos_d = 0.0 if inside else min_edge
+            g1 = math.exp(-(pos_d * pos_d) / (2.0 * glow_sigma1 * glow_sigma1)) * 0.42
+            g2 = math.exp(-(pos_d * pos_d) / (2.0 * glow_sigma2 * glow_sigma2)) * 0.24
+            glow_a = min(1.0, g1 + g2)
+
+            # Ambient soft center glow behind logo
+            cd = math.hypot((px + 0.5 - half) / half, (py + 0.5 - half) / half)
+            amb = max(0.0, 1.0 - cd / 0.85)
+            amb_a = (amb * amb) * 0.16
+
+            # Crisp anti-aliased T-shape coverage
+            fg_a = max(0.0, min(1.0, 0.5 - sdf / (aa_width * 2.0)))
+
+            if transparent_bg:
+                # Composite glow + crisp foreground onto transparent canvas
+                out_a = min(1.0, glow_a + amb_a)
+                if out_a > 1e-4:
+                    cr, cg, cb = gl_r, gl_g, gl_b
+                else:
+                    cr = cg = cb = 0.0
+                if fg_a > 0.0:
+                    new_a = fg_a + out_a * (1.0 - fg_a)
+                    cr = (fg_r * fg_a + cr * out_a * (1.0 - fg_a)) / new_a
+                    cg = (fg_g * fg_a + cg * out_a * (1.0 - fg_a)) / new_a
+                    cb = (fg_b * fg_a + cb * out_a * (1.0 - fg_a)) / new_a
+                    out_a = new_a
+                rows.extend((int(round(cr)), int(round(cg)), int(round(cb)), int(round(out_a * 255.0))))
+            else:
+                t = 0.5 * (vx + vy)
+                br = bg_r0 + (bg_r1 - bg_r0) * t
+                bg = bg_g0 + (bg_g1 - bg_g0) * t
+                bb = bg_b0 + (bg_b1 - bg_b0) * t
+                # Blend ambient + shape glow
+                ga = min(1.0, amb_a + glow_a)
+                br = br * (1.0 - ga) + gl_r * ga
+                bg = bg * (1.0 - ga) + gl_g * ga
+                bb = bb * (1.0 - ga) + gl_b * ga
+                # Blend crisp T-shapes on top
+                br = br * (1.0 - fg_a) + fg_r * fg_a
+                bg = bg * (1.0 - fg_a) + fg_g * fg_a
+                bb = bb * (1.0 - fg_a) + fg_b * fg_a
+                rows.extend((
+                    int(max(0, min(255, round(br)))),
+                    int(max(0, min(255, round(bg)))),
+                    int(max(0, min(255, round(bb)))),
+                    int(max(0, min(255, round(mask_a * 255.0)))),
+                ))
+
+    _write_png_rgba(path, size, size, bytes(rows))
+
+
 def install_official_app_icon() -> None:
     """
-    Preserve Capacitor's EXACT original foreground logo (shape, proportions, and blue color)
-    and change ONLY the background layer from white to dark navy blue.
+    Install the EXACT Capacitor T-like logo on a dark navy blue gradient background
+    with a subtle blue/cyan glow around the T-like shapes.
+    Replaces both adaptive XML layers (fixing Capacitor's opaque white foreground PNG)
+    and all legacy mipmap PNGs so every Android launcher renders it identically.
     """
     mipmap_any = RES_DIR / "mipmap-anydpi-v26"
     drawable_dir = RES_DIR / "drawable"
@@ -33,46 +223,102 @@ def install_official_app_icon() -> None:
     android:shape="rectangle">
     <gradient
         android:angle="315"
-        android:startColor="#071124"
-        android:endColor="#0E2247"
+        android:startColor="#061024"
+        android:endColor="#0D2246"
         android:type="linear" />
 </shape>
 """
     (drawable_dir / "hazira_icon_bg.xml").write_text(bg_drawable_xml, encoding="utf-8")
 
-    # Also override ic_launcher_background color/drawable in case any template references it directly
-    ic_bg_values = values_dir / "ic_launcher_background.xml"
-    ic_bg_values.write_text(
-        '<?xml version="1.0" encoding="utf-8"?>\n<resources>\n    <color name="ic_launcher_background">#071124</color>\n</resources>\n',
+    # Pure transparent foreground vector drawable with exact T-like shapes + soft layered glow
+    fg_drawable_xml = f"""<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+
+    <!-- Subtle ambient circular glow behind the center -->
+    <path
+        android:fillColor="#0E2AAEFF"
+        android:pathData="M54,18 A36,36 0 1,0 54,90 A36,36 0 1,0 54,18 Z" />
+    <path
+        android:fillColor="#142AAEFF"
+        android:pathData="M54,28 A26,26 0 1,0 54,80 A26,26 0 1,0 54,28 Z" />
+    <path
+        android:fillColor="#183CC0FF"
+        android:pathData="M54,37 A17,17 0 1,0 54,71 A17,17 0 1,0 54,37 Z" />
+
+    <group
+        android:translateX="30"
+        android:translateY="30"
+        android:scaleX="2.0"
+        android:scaleY="2.0">
+        <!-- Layered soft glow halo around the exact T-like shapes -->
+        <path
+            android:pathData="{CAPACITOR_LOGO_PATH}"
+            android:strokeColor="#22A8FF"
+            android:strokeAlpha="0.12"
+            android:strokeWidth="3.8"
+            android:strokeLineCap="round"
+            android:strokeLineJoin="round" />
+        <path
+            android:pathData="{CAPACITOR_LOGO_PATH}"
+            android:strokeColor="#2FB8FF"
+            android:strokeAlpha="0.22"
+            android:strokeWidth="2.2"
+            android:strokeLineCap="round"
+            android:strokeLineJoin="round" />
+        <path
+            android:pathData="{CAPACITOR_LOGO_PATH}"
+            android:strokeColor="#56C8FF"
+            android:strokeAlpha="0.34"
+            android:strokeWidth="1.0"
+            android:strokeLineCap="round"
+            android:strokeLineJoin="round" />
+        <!-- Exact crisp T-like shapes -->
+        <path
+            android:fillColor="#59C4FF"
+            android:pathData="{CAPACITOR_LOGO_PATH}" />
+    </group>
+</vector>
+"""
+    (drawable_dir / "hazira_icon_fg.xml").write_text(fg_drawable_xml, encoding="utf-8")
+
+    # Override ic_launcher_background color/drawable in case any template references it
+    (values_dir / "ic_launcher_background.xml").write_text(
+        '<?xml version="1.0" encoding="utf-8"?>\n<resources>\n    <color name="ic_launcher_background">#061024</color>\n</resources>\n',
         encoding="utf-8",
     )
-
     ic_bg_drawable = drawable_dir / "ic_launcher_background.xml"
     if ic_bg_drawable.exists():
         ic_bg_drawable.write_text(bg_drawable_xml, encoding="utf-8")
 
-    # Update ONLY the <background .../> layer inside mipmap-anydpi-v26 adaptive icon XMLs,
-    # keeping Capacitor's original untouched <foreground .../> layer 100% intact.
-    for xml_name in ("ic_launcher.xml", "ic_launcher_round.xml"):
-        xml_path = mipmap_any / xml_name
-        if xml_path.exists():
-            xml_text = xml_path.read_text(encoding="utf-8")
-            updated = re.sub(
-                r'<background\s+android:drawable="[^"]*"\s*/>',
-                '<background android:drawable="@drawable/hazira_icon_bg" />',
-                xml_text,
-            )
-            xml_path.write_text(updated, encoding="utf-8")
-        else:
-            xml_path.write_text(
-                """<?xml version="1.0" encoding="utf-8"?>
+    # Explicitly point adaptive icons to our navy background AND transparent glowing foreground
+    adaptive_xml = """<?xml version="1.0" encoding="utf-8"?>
 <adaptive-icon xmlns:android="http://schemas.android.com/apk/res/android">
     <background android:drawable="@drawable/hazira_icon_bg" />
-    <foreground android:drawable="@mipmap/ic_launcher_foreground" />
+    <foreground android:drawable="@drawable/hazira_icon_fg" />
 </adaptive-icon>
-""",
-                encoding="utf-8",
-            )
+"""
+    for xml_name in ("ic_launcher.xml", "ic_launcher_round.xml"):
+        (mipmap_any / xml_name).write_text(adaptive_xml, encoding="utf-8")
+
+    # Also regenerate all mipmap density PNGs so no launcher can ever fall back to Capacitor's white icon
+    legacy_sizes = {
+        "mipmap-mdpi": (48, 108),
+        "mipmap-hdpi": (72, 162),
+        "mipmap-xhdpi": (96, 216),
+        "mipmap-xxhdpi": (144, 324),
+        "mipmap-xxxhdpi": (192, 432),
+    }
+    for folder, (legacy_px, fg_px) in legacy_sizes.items():
+        d = RES_DIR / folder
+        d.mkdir(parents=True, exist_ok=True)
+        _render_icon_png(d / "ic_launcher.png", legacy_px, logo_scale_frac=0.56, round_mask=False, transparent_bg=False)
+        _render_icon_png(d / "ic_launcher_round.png", legacy_px, logo_scale_frac=0.56, round_mask=True, transparent_bg=False)
+        _render_icon_png(d / "ic_launcher_foreground.png", fg_px, logo_scale_frac=48.0 / 108.0, round_mask=False, transparent_bg=True)
+
 
 
 def write_edge_to_edge_styles() -> None:

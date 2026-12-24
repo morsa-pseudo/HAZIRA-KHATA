@@ -2,7 +2,6 @@ import { useEffect, useState } from 'react';
 import { SlidersHorizontal } from 'lucide-react';
 import type { EvaluatedAttendance, WidgetConfig } from '../types/attendance';
 import {
-  formatDayMonthYear,
   formatTimeDisplay,
   formatTimeParts,
 } from '../lib/attendanceMath';
@@ -110,22 +109,6 @@ export function ShapeClockWidget({
   const exitHeadingLabel = actualExitDate ? 'Actual Exit' : 'Exit Target';
   const duoExitHeadingLabel = actualExitDate ? 'Actual Exit' : 'Exit';
 
-  const dateText = formatDayMonthYear(now);
-
-  const complianceText = isLeave
-    ? 'Out of Office'
-    : evaluatedToday?.isLateArrival
-      ? actualExitDate
-        ? 'Late entry · Exit recorded'
-        : 'Late entry · Exit by 6:30 PM'
-      : actualExitDate
-        ? evaluatedToday?.isEarlyExit
-          ? 'Early exit logged'
-          : 'Shift complete'
-        : arrivalDate
-          ? '8h 30m calculated'
-          : 'Tap Arrival to start';
-
   // Analog hand angles
   const hours = now.getHours() % 12;
   const minutes = now.getMinutes();
@@ -150,26 +133,19 @@ export function ShapeClockWidget({
 
   return (
     <div className={`${cardSurfaceClass} transition-colors duration-200`}>
-      <div className="flex items-center justify-between mb-3 gap-2">
-        <div className="min-w-0">
-          {config.showDateLabel && (
-            <div className="text-sm font-medium text-md-on-surface-variant truncate">
-              {dateText}
-            </div>
-          )}
-        </div>
-        {onOpenWidgetSettings && (
+      {onOpenWidgetSettings && (
+        <div className="flex items-center justify-end mb-2">
           <button
             type="button"
             onClick={onOpenWidgetSettings}
-            className="min-h-[36px] min-w-[36px] px-2.5 inline-flex items-center gap-1.5 rounded-full text-xs font-medium text-md-on-surface-variant hover:bg-md-surface-container-high hover:text-md-on-surface m3-press whitespace-nowrap shrink-0 cursor-pointer"
+            className="min-h-[34px] px-2.5 inline-flex items-center gap-1.5 rounded-full text-xs font-medium text-md-on-surface-variant hover:bg-md-surface-container-high hover:text-md-on-surface m3-press whitespace-nowrap shrink-0 cursor-pointer"
             title="Customize widget"
           >
             <SlidersHorizontal className="w-3.5 h-3.5" />
             <span>Customize</span>
           </button>
-        )}
-      </div>
+        </div>
+      )}
 
       {/* Layout 1: Duo (Arrival & Exit split across two expressive shapes) */}
       {config.layout === 'duo' && (
@@ -406,14 +382,6 @@ export function ShapeClockWidget({
         </div>
       )}
 
-      {config.showComplianceNote && (
-        <div className="mt-3 pt-2.5 border-t border-md-outline-variant/40 flex items-center justify-between text-xs text-md-on-surface-variant gap-2">
-          <span className="truncate">{complianceText}</span>
-          {!isLeave && evaluatedToday?.isLateArrival && (
-            <span className="text-md-error font-medium shrink-0">Non-compliant</span>
-          )}
-        </div>
-      )}
     </div>
   );
 }

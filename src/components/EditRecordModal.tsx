@@ -7,6 +7,7 @@ import {
   parseTimeInputToIso,
   formatPrettyDate,
 } from '../lib/attendanceMath';
+import { TimePickerField } from './ModernTimePicker';
 
 interface EditRecordModalProps {
   record: AttendanceRecord | null;
@@ -127,25 +128,25 @@ export function EditRecordModal({
 
           {status === 'present' && (
             <div className="grid grid-cols-2 gap-3">
-              <label className="block">
+              <div>
                 <span className="text-xs font-medium text-md-on-surface-variant">Arrival Time</span>
-                <input
-                  type="time"
+                <TimePickerField
+                  label="Select Arrival Time"
                   value={arrivalInput}
-                  onChange={(e) => setArrivalInput(e.target.value)}
-                  className="mt-1.5 w-full min-h-[46px] px-3 rounded-2xl bg-md-surface-container border border-md-outline-variant text-sm font-mono tabular-nums text-md-on-surface"
+                  onChange={setArrivalInput}
+                  use24Hour={use24Hour}
                 />
-              </label>
+              </div>
 
-              <label className="block">
+              <div>
                 <span className="text-xs font-medium text-md-on-surface-variant">Exit Time</span>
-                <input
-                  type="time"
+                <TimePickerField
+                  label="Select Exit Time"
                   value={exitInput}
-                  onChange={(e) => setExitInput(e.target.value)}
-                  className="mt-1.5 w-full min-h-[46px] px-3 rounded-2xl bg-md-surface-container border border-md-outline-variant text-sm font-mono tabular-nums text-md-on-surface"
+                  onChange={setExitInput}
+                  use24Hour={use24Hour}
                 />
-              </label>
+              </div>
             </div>
           )}
 
