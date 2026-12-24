@@ -1,6 +1,6 @@
 {
-  "name": "",
-  "description": "",
+  "name": "HAZIRA KHATA",
+  "description": "Personal office attendance and flexible work-hour tracker built with Material 3 Expressive design, customizable Shape Clock widgets, non-compliance tracking, and Google Sheets readiness.",
   "requestFramePermissions": [],
   "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
 }
