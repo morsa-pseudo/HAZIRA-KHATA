@@ -49,9 +49,11 @@ export function EditRecordModal({
       exitTime:
         status === 'present' && exitInput ? parseTimeInputToIso(record.date, exitInput) : null,
       exitSafetyOffsetMinutes:
-        status === 'present' && arrivalInput === isoToTimeInput(record.arrivalTime)
-          ? record.exitSafetyOffsetMinutes
-          : undefined,
+        status === 'present' && arrivalInput === '10:00'
+          ? 1
+          : status === 'present' && arrivalInput === isoToTimeInput(record.arrivalTime)
+            ? record.exitSafetyOffsetMinutes
+            : undefined,
       note,
     };
     return evaluateRecord(draft, new Date(), use24Hour);
@@ -69,9 +71,11 @@ export function EditRecordModal({
       exitTime:
         status === 'present' && exitInput ? parseTimeInputToIso(record.date, exitInput) : null,
       exitSafetyOffsetMinutes:
-        status === 'present' && arrivalInput === isoToTimeInput(record.arrivalTime)
-          ? record.exitSafetyOffsetMinutes
-          : undefined,
+        status === 'present' && arrivalInput === '10:00'
+          ? 1
+          : status === 'present' && arrivalInput === isoToTimeInput(record.arrivalTime)
+            ? record.exitSafetyOffsetMinutes
+            : undefined,
       note: note.trim(),
     });
     onClose();

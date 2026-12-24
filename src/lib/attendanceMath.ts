@@ -187,7 +187,13 @@ export function evaluateRecord(
   const isLateArrival = arrivalMinutes > FLEX_END_MINUTES;
   const isBeforeFlexStart = arrivalMinutes < FLEX_START_MINUTES;
 
-  const exitSafetyMs = Math.max(0, record.exitSafetyOffsetMinutes ?? 0) * 60 * 1000;
+  // Any 10:00 AM arrival (widget tap, app arrival button, or manual adjustment)
+  // stays compliant at 10:00 AM and gets a +1m safety margin on calculated exit (6:31 PM).
+  const effectiveExitSafetyMinutes =
+    arrivalMinutes === FLEX_END_MINUTES
+      ? Math.max(ENTRY_SAFETY_OFFSET_MINUTES, record.exitSafetyOffsetMinutes ?? 0)
+      : Math.max(0, record.exitSafetyOffsetMinutes ?? 0);
+  const exitSafetyMs = effectiveExitSafetyMinutes * 60 * 1000;
   const rawTargetExit = new Date(
     arrival.getTime() + SHIFT_DURATION_MINUTES * 60 * 1000 + exitSafetyMs
   );

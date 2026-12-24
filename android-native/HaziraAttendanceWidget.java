@@ -585,7 +585,10 @@ public class HaziraAttendanceWidget extends AppWidgetProvider {
             cal.set(Calendar.MILLISECOND, 0);
             return cal.getTime();
         }
-        long extraMs = Math.max(0, exitSafetyMinutes) * 60_000L;
+        int effectiveExtraMin = (mins == FLEX_END_MINUTES)
+            ? Math.max(1, exitSafetyMinutes)
+            : Math.max(0, exitSafetyMinutes);
+        long extraMs = effectiveExtraMin * 60_000L;
         return new Date(arrival.getTime() + SHIFT_MINUTES * 60_000L + extraMs);
     }
 
