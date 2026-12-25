@@ -108,44 +108,49 @@ public class HaziraAttendanceWidget extends AppWidgetProvider {
             scheduleAnalogTickIfNeeded(context);
         } else if (ACTION_ENTRY.equals(action)) {
             ensureTodayFresh(context);
-            SharedPreferences prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE);
-            String currentStatus = prefs.getString(KEY_STATUS, "none");
-            String existingArrival = prefs.getString(KEY_ARRIVAL_ISO, "");
-            if (!"leave".equals(currentStatus) && (existingArrival == null || existingArrival.isEmpty())) {
-                // Safety rule: add +1m to arrival, EXCEPT at sharp 10:00 AM where
-                // arrival stays 10:00 AM (compliant) and calculated exit gets +1m (6:31 PM).
-                Calendar nowCal = Calendar.getInstance();
-                int nowMins = nowCal.get(Calendar.HOUR_OF_DAY) * 60 + nowCal.get(Calendar.MINUTE);
-                Date arrivalDate;
-                int exitSafetyMin;
-                if (nowMins == FLEX_END_MINUTES) {
-                    arrivalDate = nowCal.getTime();
-                    exitSafetyMin = 1;
-                } else {
-                    arrivalDate = new Date(nowCal.getTimeInMillis() + 60_000L);
-                    exitSafetyMin = 0;
+            if (!isWeekendToday()) {
+                SharedPreferences prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE);
+                String currentStatus = prefs.getString(KEY_STATUS, "none");
+                String existingArrival = prefs.getString(KEY_ARRIVAL_ISO, "");
+                if (!"leave".equals(currentStatus) && (existingArrival == null || existingArrival.isEmpty())) {
+                    // Safety rule: add +1m to arrival, EXCEPT at sharp 10:00 AM where
+                    // arrival stays 10:00 AM (compliant) and calculated exit gets +1m (6:31 PM).
+                    Calendar nowCal = Calendar.getInstance();
+                    int nowMins = nowCal.get(Calendar.HOUR_OF_DAY) * 60 + nowCal.get(Calendar.MINUTE);
+                    Date arrivalDate;
+                    int exitSafetyMin;
+                    if (nowMins == FLEX_END_MINUTES) {
+                        arrivalDate = nowCal.getTime();
+                        exitSafetyMin = 1;
+                    } else {
+                        arrivalDate = new Date(nowCal.getTimeInMillis() + 60_000L);
+                        exitSafetyMin = 0;
+                    }
+                    prefs.edit()
+                        .putString(KEY_DATE, getTodayKey())
+                        .putString(KEY_STATUS, "present")
+                        .putString(KEY_ARRIVAL_ISO, toIsoString(arrivalDate))
+                        .putString(KEY_EXIT_ISO, "")
+                        .putInt(KEY_EXIT_SAFETY_MIN, exitSafetyMin)
+                        .apply();
                 }
-                prefs.edit()
-                    .putString(KEY_DATE, getTodayKey())
-                    .putString(KEY_STATUS, "present")
-                    .putString(KEY_ARRIVAL_ISO, toIsoString(arrivalDate))
-                    .putString(KEY_EXIT_ISO, "")
-                    .putInt(KEY_EXIT_SAFETY_MIN, exitSafetyMin)
-                    .apply();
             }
             scheduleMidnightReset(context);
             updateAllWidgets(context);
         } else if (ACTION_EXIT.equals(action)) {
             ensureTodayFresh(context);
-            SharedPreferences prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE);
-            String existingArrival = prefs.getString(KEY_ARRIVAL_ISO, "");
-            if (existingArrival != null && !existingArrival.isEmpty()) {
-                Date exitDate = new Date();
-                prefs.edit()
-                    .putString(KEY_DATE, getTodayKey())
-                    .putString(KEY_STATUS, "present")
-                    .putString(KEY_EXIT_ISO, toIsoString(exitDate))
-                    .apply();
+            if (!isWeekendToday()) {
+                SharedPreferences prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE);
+                String currentStatus = prefs.getString(KEY_STATUS, "none");
+                String existingArrival = prefs.getString(KEY_ARRIVAL_ISO, "");
+                if (!"leave".equals(currentStatus) && existingArrival != null && !existingArrival.isEmpty()) {
+                    Date exitDate = new Date();
+                    prefs.edit()
+                        .putString(KEY_DATE, getTodayKey())
+                        .putString(KEY_STATUS, "present")
+                        .putString(KEY_EXIT_ISO, toIsoString(exitDate))
+                        .apply();
+                }
             }
             updateAllWidgets(context);
         }
@@ -259,12 +264,12 @@ public class HaziraAttendanceWidget extends AppWidgetProvider {
         views.setViewVisibility(R.id.widget_mode_inline, "inline".equals(layout) ? View.VISIBLE : View.GONE);
         views.setViewVisibility(R.id.widget_mode_analog, "analog".equals(layout) ? View.VISIBLE : View.GONE);
 
-        PendingIntent entryPending = PendingIntent.getBroadcast(
+        PendingIntent entryPending = isStatusDay ? null : PendingIntent.getBroadcast(
             context, 1001,
             new Intent(context, HaziraAttendanceWidget.class).setAction(ACTION_ENTRY),
             PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE
         );
-        PendingIntent exitPending = PendingIntent.getBroadcast(
+        PendingIntent exitPending = isStatusDay ? null : PendingIntent.getBroadcast(
             context, 1002,
             new Intent(context, HaziraAttendanceWidget.class).setAction(ACTION_EXIT),
             PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE
