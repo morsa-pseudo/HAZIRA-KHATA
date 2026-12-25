@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { SlidersHorizontal } from 'lucide-react';
 import type { EvaluatedAttendance, WidgetConfig } from '../types/attendance';
 import {
+  formatPrettyDate,
   formatTimeDisplay,
   formatTimeParts,
   getLocalDateKey,
@@ -136,19 +137,32 @@ export function ShapeClockWidget({
 
   const shapeSize = compact ? 104 : 124;
 
+  const weekendDateLabel = isWeekend ? formatPrettyDate(getLocalDateKey(now)) : null;
+
   return (
     <div className={`${cardSurfaceClass} transition-colors duration-200`}>
-      {onOpenWidgetSettings && (
-        <div className="flex items-center justify-end mb-2">
-          <button
-            type="button"
-            onClick={onOpenWidgetSettings}
-            className="min-h-[34px] px-2.5 inline-flex items-center gap-1.5 rounded-full text-xs font-medium text-md-on-surface-variant hover:bg-md-surface-container-high hover:text-md-on-surface m3-press whitespace-nowrap shrink-0 cursor-pointer"
-            title="Customize widget"
-          >
-            <SlidersHorizontal className="w-3.5 h-3.5" />
-            <span>Customize</span>
-          </button>
+      {(weekendDateLabel || onOpenWidgetSettings) && (
+        <div
+          className={`flex items-center gap-3 mb-2 ${
+            weekendDateLabel ? 'justify-between' : 'justify-end'
+          }`}
+        >
+          {weekendDateLabel && (
+            <span className="text-xs font-medium text-md-on-surface-variant whitespace-nowrap">
+              {weekendDateLabel}
+            </span>
+          )}
+          {onOpenWidgetSettings && (
+            <button
+              type="button"
+              onClick={onOpenWidgetSettings}
+              className="min-h-[34px] px-2.5 inline-flex items-center gap-1.5 rounded-full text-xs font-medium text-md-on-surface-variant hover:bg-md-surface-container-high hover:text-md-on-surface m3-press whitespace-nowrap shrink-0 cursor-pointer"
+              title="Customize widget"
+            >
+              <SlidersHorizontal className="w-3.5 h-3.5" />
+              <span>Customize</span>
+            </button>
+          )}
         </div>
       )}
 
