@@ -25,6 +25,7 @@ import { SettingsModal, type SettingsTabId } from './components/SettingsModal';
 import { LeaveModal } from './components/LeaveModal';
 import { EditRecordModal } from './components/EditRecordModal';
 import { ProfileSetupModal } from './components/ProfileSetupModal';
+import { WelcomeScreen } from './components/WelcomeScreen';
 
 type AppRoute = 'home' | 'history' | 'sheet';
 
@@ -104,9 +105,10 @@ function loadInitialProfile(): UserProfile | null {
 export default function App() {
   const [route, setRoute] = useState<AppRoute>('home');
   const [profile, setProfile] = useState<UserProfile | null>(loadInitialProfile);
-  const [profileModalOpen, setProfileModalOpen] = useState<boolean>(
+  const [welcomeOpen, setWelcomeOpen] = useState<boolean>(
     () => loadInitialProfile() === null
   );
+  const [profileModalOpen, setProfileModalOpen] = useState<boolean>(false);
   const [records, setRecords] = useState<AttendanceRecord[]>(loadInitialRecords);
   const [settings, setSettings] = useState<AppSettings>(loadInitialSettings);
   const [homeMonthKey, setHomeMonthKey] = useState<string>(() => getMonthKey());
@@ -144,8 +146,8 @@ export default function App() {
     const root = document.documentElement;
     root.setAttribute('data-palette', settings.palette);
     root.classList.toggle('dark', resolvedDark);
-    setNativeSystemBarStyle(resolvedDark);
-  }, [settings.palette, resolvedDark]);
+    setNativeSystemBarStyle(welcomeOpen ? true : resolvedDark);
+  }, [settings.palette, resolvedDark, welcomeOpen]);
 
   // Apply official app icon to browser favicon
   useEffect(() => {
@@ -295,6 +297,7 @@ export default function App() {
     const checkPendingRoute = async () => {
       const pending = await consumeNativePendingRoute();
       if (pending === 'widget' || pending === 'profile' || pending === 'themes' || pending === 'notifications') {
+        if (pending === 'widget') setWelcomeOpen(false);
         setSettingsTab(pending);
         setSettingsOpen(true);
       }
@@ -647,6 +650,14 @@ export default function App() {
         required={profile === null}
         onClose={() => setProfileModalOpen(false)}
         onSave={handleSaveProfile}
+      />
+
+      <WelcomeScreen
+        open={welcomeOpen}
+        onGetStarted={() => {
+          setWelcomeOpen(false);
+          setProfileModalOpen(true);
+        }}
       />
     </div>
   );
