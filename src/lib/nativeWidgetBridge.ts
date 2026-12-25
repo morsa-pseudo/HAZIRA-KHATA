@@ -71,33 +71,33 @@ function resolveWidgetColors(config: WidgetConfig): ResolvedWidgetColors {
     role === 'primary' ? (isBold ? 'tertiary' : 'tertiary') : role === 'tertiary' ? (isBold ? 'primary' : 'secondary') : 'primary';
 
   const shapeFill = isBold
-    ? readCssVar(`--md-${role}`, '#2d6a4f')
-    : readCssVar(`--md-${role}-container`, '#145137');
+    ? readCssVar(`--md-${role}`, '#144a86')
+    : readCssVar(`--md-${role}-container`, '#12365e');
   const shapeText = isBold
     ? readCssVar(`--md-on-${role}`, '#ffffff')
-    : readCssVar(`--md-on-${role}-container`, '#b7e4c7');
+    : readCssVar(`--md-on-${role}-container`, '#ccebff');
   const secondaryFill = isBold
-    ? readCssVar(`--md-${secondaryRole}`, '#3a6475')
-    : readCssVar(`--md-${secondaryRole}-container`, '#214c5d');
+    ? readCssVar(`--md-${secondaryRole}`, '#1f6b8f')
+    : readCssVar(`--md-${secondaryRole}-container`, '#12465e');
   const secondaryText = isBold
     ? readCssVar(`--md-on-${secondaryRole}`, '#ffffff')
-    : readCssVar(`--md-on-${secondaryRole}-container`, '#c0e8f8');
+    : readCssVar(`--md-on-${secondaryRole}-container`, '#c8f0ff');
 
   return {
     shapeFill,
     shapeText,
     secondaryFill,
     secondaryText,
-    cardBg: readCssVar('--md-surface-container-low', '#171e19'),
-    cardStroke: readCssVar('--md-outline-variant', '#3f4a42'),
-    surfaceText: readCssVar('--md-on-surface', '#e1e8e2'),
-    surfaceMuted: readCssVar('--md-on-surface-variant', '#bfc9c0'),
+    cardBg: readCssVar('--md-surface-container-low', '#0b1830'),
+    cardStroke: readCssVar('--md-outline-variant', '#2b3f60'),
+    surfaceText: readCssVar('--md-on-surface', '#e4eefc'),
+    surfaceMuted: readCssVar('--md-on-surface-variant', '#b3c4dc'),
     handColor: isBold
       ? readCssVar(`--md-on-${role}`, '#ffffff')
-      : readCssVar(`--md-${role}`, '#8bd8b0'),
+      : readCssVar(`--md-${role}`, '#59c4ff'),
     tickColor: isBold
       ? readCssVar(`--md-on-${role}`, '#ffffff')
-      : readCssVar(`--md-on-${role}-container`, '#b7e4c7'),
+      : readCssVar(`--md-on-${role}-container`, '#ccebff'),
     successColor: readCssVar('--md-success', '#80db9c'),
     errorColor: readCssVar('--md-error', '#ffb4ab'),
   };

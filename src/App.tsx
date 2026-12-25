@@ -34,7 +34,7 @@ const SETTINGS_STORAGE_KEY = 'hazira_khata_settings_v1';
 const PROFILE_STORAGE_KEY = 'hazira_khata_profile_v1';
 
 const DEFAULT_SETTINGS: AppSettings = {
-  palette: 'sage',
+  palette: 'navy',
   themeMode: 'system',
   widget: {
     layout: 'duo',
@@ -654,9 +654,10 @@ export default function App() {
 
       <WelcomeScreen
         open={welcomeOpen}
-        onGetStarted={() => {
+        initialProfile={profile}
+        onComplete={(nextProfile) => {
+          handleSaveProfile(nextProfile);
           setWelcomeOpen(false);
-          setProfileModalOpen(true);
         }}
       />
     </div>

@@ -20,6 +20,23 @@ export interface PaletteOption {
 
 export const PALETTE_OPTIONS: PaletteOption[] = [
   {
+    id: 'navy',
+    name: 'Midnight Navy',
+    description: 'Deep navy surfaces matching the app icon with sky-blue glow',
+    lightSwatch: {
+      primary: '#144a86',
+      container: '#cfe7ff',
+      tertiary: '#1f6b8f',
+      surface: '#f4f7fc',
+    },
+    darkSwatch: {
+      primary: '#59c4ff',
+      container: '#12365e',
+      tertiary: '#7ed8f8',
+      surface: '#061024',
+    },
+  },
+  {
     id: 'sage',
     name: 'Botanical Sage',
     description: 'Calm green tonal surfaces with cool cyan accents',
@@ -71,6 +88,23 @@ export const PALETTE_OPTIONS: PaletteOption[] = [
     },
   },
   {
+    id: 'emerald',
+    name: 'Forest Emerald',
+    description: 'Rich deep emerald paired with warm sand-gold accents',
+    lightSwatch: {
+      primary: '#0b6e4f',
+      container: '#b8f0d8',
+      tertiary: '#805f18',
+      surface: '#f2f9f6',
+    },
+    darkSwatch: {
+      primary: '#66dba9',
+      container: '#064e38',
+      tertiary: '#ecc56f',
+      surface: '#0a1612',
+    },
+  },
+  {
     id: 'amber',
     name: 'Sunset Amber',
     description: 'Warm ochre primary paired with olive tertiary tones',
@@ -85,6 +119,23 @@ export const PALETTE_OPTIONS: PaletteOption[] = [
       container: '#703800',
       tertiary: '#c6cb95',
       surface: '#17120e',
+    },
+  },
+  {
+    id: 'coral',
+    name: 'Warm Coral',
+    description: 'Expressive coral-peach tones balanced by cool slate-teal',
+    lightSwatch: {
+      primary: '#b83d2e',
+      container: '#ffdad4',
+      tertiary: '#2b6777',
+      surface: '#fcf5f4',
+    },
+    darkSwatch: {
+      primary: '#ffb4a8',
+      container: '#7d261c',
+      tertiary: '#9ad3e2',
+      surface: '#18100f',
     },
   },
   {
@@ -119,6 +170,23 @@ export const PALETTE_OPTIONS: PaletteOption[] = [
       container: '#851d40',
       tertiary: '#edc092',
       surface: '#181113',
+    },
+  },
+  {
+    id: 'slate',
+    name: 'Graphite Slate',
+    description: 'Minimal neutral steel-blue with crisp ice highlights',
+    lightSwatch: {
+      primary: '#355066',
+      container: '#d5e4f0',
+      tertiary: '#4c5f78',
+      surface: '#f4f6f8',
+    },
+    darkSwatch: {
+      primary: '#a8cbe6',
+      container: '#223647',
+      tertiary: '#b8cae0',
+      surface: '#0f1317',
     },
   },
 ];

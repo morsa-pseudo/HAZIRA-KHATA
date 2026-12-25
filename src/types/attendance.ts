@@ -1,4 +1,14 @@
-export type ThemePaletteId = 'sage' | 'teal' | 'indigo' | 'amber' | 'plum' | 'rose';
+export type ThemePaletteId =
+  | 'navy'
+  | 'sage'
+  | 'teal'
+  | 'indigo'
+  | 'emerald'
+  | 'amber'
+  | 'coral'
+  | 'plum'
+  | 'rose'
+  | 'slate';
 export type ThemeMode = 'light' | 'dark' | 'system';
 
 export interface UserProfile {

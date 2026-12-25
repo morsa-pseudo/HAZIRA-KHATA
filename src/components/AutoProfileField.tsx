@@ -4,6 +4,7 @@ interface AutoProfileFieldProps {
   value: string;
   placeholder: string;
   autoFocus?: boolean;
+  className?: string;
   onChange: (nextValue: string) => void;
 }
 
@@ -16,6 +17,7 @@ export function AutoProfileField({
   value,
   placeholder,
   autoFocus = false,
+  className,
   onChange,
 }: AutoProfileFieldProps) {
   const ref = useRef<HTMLTextAreaElement | null>(null);
@@ -46,7 +48,10 @@ export function AutoProfileField({
         }
       }}
       placeholder={placeholder}
-      className="mt-1.5 block w-full min-h-[48px] px-4 py-3 rounded-2xl bg-md-surface-container border border-md-outline-variant text-sm leading-6 text-md-on-surface placeholder:text-md-on-surface-variant/60 resize-none overflow-hidden"
+      className={
+        className ??
+        'mt-1.5 block w-full min-h-[48px] px-4 py-3 rounded-2xl bg-md-surface-container border border-md-outline-variant text-sm leading-6 text-md-on-surface placeholder:text-md-on-surface-variant/60 resize-none overflow-hidden'
+      }
     />
   );
 }
