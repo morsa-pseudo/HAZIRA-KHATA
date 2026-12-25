@@ -54,11 +54,58 @@ jobs:
           npx cap sync android
           python3 android-native/register_widget.py
 
+      - name: Cache Gradle packages
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/.gradle/caches
+            ~/.gradle/wrapper
+          key: ${{ runner.os }}-gradle-cap7-${{ hashFiles('package.json', '.github/workflows/build-android-apk.yml') }}
+          restore-keys: |
+            ${{ runner.os }}-gradle-cap7-
+            ${{ runner.os }}-gradle-
+
+      - name: Configure Maven Central mirror for Gradle
+        run: |
+          mkdir -p ~/.gradle/init.d
+          cat > ~/.gradle/init.d/maven-central-mirror.gradle << 'EOF'
+          def mirrorUrl = 'https://maven-central.storage-download.googleapis.com/maven2/'
+
+          def addMirror = { repos ->
+              repos.maven {
+                  name = 'GoogleMavenCentralMirror'
+                  url = mirrorUrl
+                  content {
+                      excludeGroupByRegex 'com\\.android(\\..+)?'
+                      excludeGroupByRegex 'androidx(\\..+)?'
+                      excludeGroupByRegex 'com\\.google\\.android(\\..+)?'
+                      excludeGroupByRegex 'com\\.google\\.gms(\\..+)?'
+                      excludeGroupByRegex 'com\\.google\\.firebase(\\..+)?'
+                  }
+              }
+          }
+
+          gradle.beforeProject { proj ->
+              addMirror(proj.buildscript.repositories)
+              addMirror(proj.repositories)
+          }
+          EOF
+
       - name: Build debug APK
         working-directory: android
         run: |
           chmod +x gradlew
-          ./gradlew assembleDebug
+          for attempt in 1 2 3; do
+            echo "Gradle assembleDebug attempt ${attempt}/3..."
+            if ./gradlew assembleDebug --no-daemon; then
+              exit 0
+            fi
+            if [ "${attempt}" -lt 3 ]; then
+              echo "Build failed on attempt ${attempt}; retrying in 25 seconds..."
+              sleep 25
+            fi
+          done
+          exit 1
 
       - name: Prepare APK for release
         id: apk
