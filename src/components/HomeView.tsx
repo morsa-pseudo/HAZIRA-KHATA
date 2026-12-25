@@ -23,6 +23,8 @@ import {
   formatDuration,
   formatMonthLabel,
   formatTimeDisplay,
+  getLocalDateKey,
+  isWeekendDateKey,
   shiftMonthKey,
 } from '../lib/attendanceMath';
 import { ShapeClockWidget } from './ShapeClockWidget';
@@ -92,6 +94,7 @@ export function HomeView({
   );
 
   const isLeaveToday = todayRecord?.status === 'leave';
+  const isWeekendToday = !todayRecord && isWeekendDateKey(getLocalDateKey(now));
   const hasArrived = Boolean(todayRecord?.arrivalTime) && !isLeaveToday;
   const hasExited = Boolean(todayRecord?.exitTime) && !isLeaveToday;
 
@@ -155,62 +158,87 @@ export function HomeView({
             <div className="mt-5">
               <h1 className="font-display font-bold text-3xl sm:text-4xl tracking-tight text-md-on-surface leading-[1.15] [text-wrap:balance]">
                 {isLeaveToday
-                  ? 'Marked Out of Office'
-                  : !hasArrived
-                    ? 'Ready to start your day'
-                    : hasExited
-                      ? 'Shift completed for today'
-                      : evaluatedToday?.isLateArrival
-                        ? 'Late entry recorded'
-                        : evaluatedToday?.remainingMinutes === 0
-                          ? 'Eligible to leave now'
-                          : 'Work shift in progress'}
+                  ? 'On Leave'
+                  : isWeekendToday
+                    ? 'Weekend'
+                    : !hasArrived
+                      ? 'Ready to start your day'
+                      : hasExited
+                        ? 'Shift completed for today'
+                        : evaluatedToday?.isLateArrival
+                          ? 'Late entry recorded'
+                          : evaluatedToday?.remainingMinutes === 0
+                            ? 'Eligible to leave now'
+                            : 'Work shift in progress'}
               </h1>
 
-              <p className="mt-2 text-sm sm:text-base text-md-on-surface-variant leading-relaxed max-w-[60ch]">
-                {isLeaveToday
-                  ? 'Today is logged as Out of Office. It counts toward your monthly leave total.'
-                  : !hasArrived
-                    ? 'Flexible entry window is 9:00 AM to 10:00 AM. Your exit time is calculated 8 hours 30 minutes after arrival.'
-                    : evaluatedToday?.isLateArrival
-                      ? hasExited && evaluatedToday?.isEarlyExit
-                        ? `Late arrival (after 10:00 AM) and early exit before calculated exit (${evaluatedToday.targetExitLabel}).`
-                        : 'Arrived after 10:00 AM (non-compliance). Calculated exit is set to 6:30 PM; leaving earlier counts as an additional non-compliance.'
-                      : hasExited
-                        ? evaluatedToday?.isEarlyExit
-                          ? `Exit recorded before your calculated exit (${evaluatedToday.targetExitLabel}), which counts as an early exit non-compliance.`
-                          : `Worked ${formatDuration(evaluatedToday?.workedMinutes ?? null)} today with compliant timings.`
-                        : evaluatedToday?.remainingMinutes === 0
-                          ? 'Your 8h 30m shift is complete. Tap Record Exit when you head out.'
-                          : `${formatDuration(evaluatedToday?.remainingMinutes ?? null)} remaining to reach your calculated exit time.`}
-              </p>
+              {isLeaveToday ? (
+                <div className="mt-2.5 space-y-1 max-w-[60ch]">
+                  <p className="text-sm sm:text-base font-medium text-md-on-surface">
+                    {todayRecord?.leaveType ? `${todayRecord.leaveType} Leave` : 'Leave'}
+                  </p>
+                  {(() => {
+                    const rawPurpose = todayRecord?.note?.trim() ?? '';
+                    const isLegacyPlaceholder =
+                      !rawPurpose ||
+                      rawPurpose.toLowerCase() === 'out of office' ||
+                      (todayRecord?.leaveType &&
+                        rawPurpose.toLowerCase() === `${todayRecord.leaveType.toLowerCase()} leave`);
+                    return !isLegacyPlaceholder ? (
+                      <p className="text-sm text-md-on-surface-variant leading-relaxed whitespace-pre-wrap">
+                        {rawPurpose}
+                      </p>
+                    ) : null;
+                  })()}
+                </div>
+              ) : (
+                <p className="mt-2 text-sm sm:text-base text-md-on-surface-variant leading-relaxed max-w-[60ch]">
+                  {isWeekendToday
+                    ? 'Friday and Saturday are weekly off days. No attendance entry is required today.'
+                    : !hasArrived
+                      ? 'Flexible entry window is 9:00 AM to 10:00 AM. Your exit time is calculated 8 hours 30 minutes after arrival.'
+                      : evaluatedToday?.isLateArrival
+                        ? hasExited && evaluatedToday?.isEarlyExit
+                          ? `Late arrival (after 10:00 AM) and early exit before calculated exit (${evaluatedToday.targetExitLabel}).`
+                          : 'Arrived after 10:00 AM (non-compliance). Calculated exit is set to 6:30 PM; leaving earlier counts as an additional non-compliance.'
+                        : hasExited
+                          ? evaluatedToday?.isEarlyExit
+                            ? `Exit recorded before your calculated exit (${evaluatedToday.targetExitLabel}), which counts as an early exit non-compliance.`
+                            : `Worked ${formatDuration(evaluatedToday?.workedMinutes ?? null)} today with compliant timings.`
+                          : evaluatedToday?.remainingMinutes === 0
+                            ? 'Your 8h 30m shift is complete. Tap Record Exit when you head out.'
+                            : `${formatDuration(evaluatedToday?.remainingMinutes ?? null)} remaining to reach your calculated exit time.`}
+                </p>
+              )}
             </div>
 
-            {/* Today's Entry / Calculated Exit / Actual Exit Readout */}
-            <div className="mt-6 grid grid-cols-3 gap-3 sm:gap-4 pt-5 border-t border-md-outline-variant/50">
-              <div>
-                <div className="text-xs text-md-on-surface-variant">Arrival</div>
-                <div className="mt-1 font-mono font-bold text-lg sm:text-2xl tabular-nums text-md-on-surface">
-                  {isLeaveToday ? 'OOO' : arrivalDisplay}
+            {/* Today's Entry / Calculated Exit / Actual Exit Readout (hidden on Leave & Weekend) */}
+            {!isLeaveToday && !isWeekendToday && (
+              <div className="mt-6 grid grid-cols-3 gap-3 sm:gap-4 pt-5 border-t border-md-outline-variant/50">
+                <div>
+                  <div className="text-xs text-md-on-surface-variant">Arrival</div>
+                  <div className="mt-1 font-mono font-bold text-lg sm:text-2xl tabular-nums text-md-on-surface">
+                    {arrivalDisplay}
+                  </div>
+                </div>
+                <div>
+                  <div className="text-xs text-md-on-surface-variant">Calculated Exit</div>
+                  <div
+                    className={`mt-1 font-mono font-bold text-lg sm:text-2xl tabular-nums ${
+                      evaluatedToday?.isLateArrival ? 'text-md-error' : 'text-md-primary'
+                    }`}
+                  >
+                    {evaluatedToday?.targetExitLabel ?? '--:--'}
+                  </div>
+                </div>
+                <div>
+                  <div className="text-xs text-md-on-surface-variant">Actual Exit</div>
+                  <div className="mt-1 font-mono font-bold text-lg sm:text-2xl tabular-nums text-md-on-surface">
+                    {exitActualDisplay}
+                  </div>
                 </div>
               </div>
-              <div>
-                <div className="text-xs text-md-on-surface-variant">Calculated Exit</div>
-                <div
-                  className={`mt-1 font-mono font-bold text-lg sm:text-2xl tabular-nums ${
-                    evaluatedToday?.isLateArrival ? 'text-md-error' : 'text-md-primary'
-                  }`}
-                >
-                  {isLeaveToday ? 'OOO' : evaluatedToday?.targetExitLabel ?? '--:--'}
-                </div>
-              </div>
-              <div>
-                <div className="text-xs text-md-on-surface-variant">Actual Exit</div>
-                <div className="mt-1 font-mono font-bold text-lg sm:text-2xl tabular-nums text-md-on-surface">
-                  {isLeaveToday ? 'OOO' : exitActualDisplay}
-                </div>
-              </div>
-            </div>
+            )}
 
             {/* Live Shift Progress Bar */}
             {hasArrived && (
@@ -238,7 +266,7 @@ export function HomeView({
 
           {/* Primary Action Buttons */}
           <div className="mt-7 flex flex-col sm:flex-row items-stretch sm:items-center gap-3">
-            {!hasArrived && !isLeaveToday && (
+            {!hasArrived && !isLeaveToday && !isWeekendToday && (
               <button
                 type="button"
                 onClick={onRecordArrival}
@@ -247,6 +275,12 @@ export function HomeView({
                 <LogIn className="w-5 h-5" />
                 <span>Record Arrival</span>
               </button>
+            )}
+
+            {isWeekendToday && (
+              <div className="flex-1 min-h-[56px] px-5 rounded-[28px] bg-md-surface-container text-md-on-surface-variant text-sm font-medium inline-flex items-center justify-center text-center">
+                It&apos;s the weekend — time to recharge for the upcoming hectic week.
+              </div>
             )}
 
             {hasArrived && !hasExited && (
@@ -282,14 +316,16 @@ export function HomeView({
               </button>
             )}
 
-            <button
-              type="button"
-              onClick={onOpenLeaveModal}
-              className="min-h-[56px] px-5 rounded-[28px] bg-md-tertiary-container text-md-on-tertiary-container font-medium text-sm inline-flex items-center justify-center gap-2 m3-press hover:brightness-95 cursor-pointer whitespace-nowrap shrink-0"
-            >
-              <CalendarOff className="w-4 h-4" />
-              <span>Record Leave</span>
-            </button>
+            {!isWeekendToday && (
+              <button
+                type="button"
+                onClick={onOpenLeaveModal}
+                className="min-h-[56px] px-5 rounded-[28px] bg-md-tertiary-container text-md-on-tertiary-container font-medium text-sm inline-flex items-center justify-center gap-2 m3-press hover:brightness-95 cursor-pointer whitespace-nowrap shrink-0"
+              >
+                <CalendarOff className="w-4 h-4" />
+                <span>Record Leave</span>
+              </button>
+            )}
           </div>
         </section>
 

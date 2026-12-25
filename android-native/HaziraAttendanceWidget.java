@@ -109,8 +109,9 @@ public class HaziraAttendanceWidget extends AppWidgetProvider {
         } else if (ACTION_ENTRY.equals(action)) {
             ensureTodayFresh(context);
             SharedPreferences prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE);
+            String currentStatus = prefs.getString(KEY_STATUS, "none");
             String existingArrival = prefs.getString(KEY_ARRIVAL_ISO, "");
-            if (existingArrival == null || existingArrival.isEmpty()) {
+            if (!"leave".equals(currentStatus) && (existingArrival == null || existingArrival.isEmpty())) {
                 // Safety rule: add +1m to arrival, EXCEPT at sharp 10:00 AM where
                 // arrival stays 10:00 AM (compliant) and calculated exit gets +1m (6:31 PM).
                 Calendar nowCal = Calendar.getInstance();
@@ -229,12 +230,16 @@ public class HaziraAttendanceWidget extends AppWidgetProvider {
         Date calcExitDate = (arrivalDate != null) ? calculateExit(arrivalDate, exitSafetyMin) : null;
         Date displayedExitDate = actualExitDate != null ? actualExitDate : calcExitDate;
 
-        String entryClock = isLeave ? "OOO" : (arrivalDate != null ? formatClock(arrivalDate, use24Hour) : "--:--");
-        String entryMeridiem = isLeave ? "Leave" : (arrivalDate != null ? formatMeridiem(arrivalDate, use24Hour) : "");
-        String exitClock = isLeave ? "Leave" : (displayedExitDate != null ? formatClock(displayedExitDate, use24Hour) : "--:--");
-        String exitMeridiem = isLeave ? "" : (displayedExitDate != null ? formatMeridiem(displayedExitDate, use24Hour) : "");
-        String entryFull = isLeave ? "OOO" : (arrivalDate != null ? formatClockFull(arrivalDate, use24Hour) : "--:--");
-        String exitFull = isLeave ? "Leave" : (displayedExitDate != null ? formatClockFull(displayedExitDate, use24Hour) : "--:--");
+        boolean isWeekend = !isLeave && arrivalDate == null && isWeekendToday();
+        boolean isStatusDay = isLeave || isWeekend;
+        String statusWord = isLeave ? "On leave" : "Weekend";
+
+        String entryClock = isStatusDay ? statusWord : (arrivalDate != null ? formatClock(arrivalDate, use24Hour) : "--:--");
+        String entryMeridiem = isStatusDay ? "" : (arrivalDate != null ? formatMeridiem(arrivalDate, use24Hour) : "");
+        String exitClock = isStatusDay ? "--:--" : (displayedExitDate != null ? formatClock(displayedExitDate, use24Hour) : "--:--");
+        String exitMeridiem = isStatusDay ? "" : (displayedExitDate != null ? formatMeridiem(displayedExitDate, use24Hour) : "");
+        String entryFull = isStatusDay ? statusWord : (arrivalDate != null ? formatClockFull(arrivalDate, use24Hour) : "--:--");
+        String exitFull = isStatusDay ? "--:--" : (displayedExitDate != null ? formatClockFull(displayedExitDate, use24Hour) : "--:--");
 
         String duoExitLabel = actualExitDate != null ? "Actual Exit" : "Exit";
         String targetOrActualExitLabel = actualExitDate != null ? "Actual Exit" : "Exit Target";
@@ -270,7 +275,7 @@ public class HaziraAttendanceWidget extends AppWidgetProvider {
                 R.id.widget_stacked_img,
                 renderStackedShape(
                     primaryShape, shapeFill, shapeText, stackedTopLabel, entryClock, exitClock,
-                    (!isLeave && !entryMeridiem.isEmpty() && !exitMeridiem.isEmpty())
+                    (!isStatusDay && !entryMeridiem.isEmpty() && !exitMeridiem.isEmpty())
                         ? entryMeridiem + " → " + exitMeridiem : ""
                 )
             );
@@ -351,8 +356,14 @@ public class HaziraAttendanceWidget extends AppWidgetProvider {
         canvas.drawPath(HaziraWidgetShapes.buildShapePath(shapeId, size), shapePaint);
 
         float cx = size / 2f;
+        boolean isWord = timeText != null && timeText.length() > 5;
         Paint labelPaint = newTextPaint(textColor, 26f, Typeface.create(Typeface.SANS_SERIF, Typeface.BOLD), Paint.Align.CENTER);
-        Paint timePaint = newTextPaint(textColor, 56f, Typeface.create(Typeface.MONOSPACE, Typeface.BOLD), Paint.Align.CENTER);
+        Paint timePaint = newTextPaint(
+            textColor,
+            isWord ? 38f : 56f,
+            Typeface.create(isWord ? Typeface.SANS_SERIF : Typeface.MONOSPACE, Typeface.BOLD),
+            Paint.Align.CENTER
+        );
         Paint merPaint = newTextPaint(textColor, 24f, Typeface.create(Typeface.SANS_SERIF, Typeface.BOLD), Paint.Align.CENTER);
 
         canvas.drawText(label, cx, size * 0.34f, labelPaint);
@@ -375,15 +386,19 @@ public class HaziraAttendanceWidget extends AppWidgetProvider {
         canvas.drawPath(HaziraWidgetShapes.buildShapePath(shapeId, size), shapePaint);
 
         float cx = size / 2f;
+        boolean entryIsWord = entryText != null && entryText.length() > 5;
         Paint labelPaint = newTextPaint(textColor, 25f, Typeface.create(Typeface.SANS_SERIF, Typeface.BOLD), Paint.Align.CENTER);
         Paint timePaint = newTextPaint(textColor, 64f, Typeface.create(Typeface.MONOSPACE, Typeface.BOLD), Paint.Align.CENTER);
+        Paint entryPaint = entryIsWord
+            ? newTextPaint(textColor, 46f, Typeface.create(Typeface.SANS_SERIF, Typeface.BOLD), Paint.Align.CENTER)
+            : timePaint;
 
         Paint divPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
         divPaint.setColor(Color.argb(145, Color.red(textColor), Color.green(textColor), Color.blue(textColor)));
         divPaint.setStrokeWidth(3.5f);
 
         canvas.drawText(topLabel, cx, size * 0.27f, labelPaint);
-        canvas.drawText(entryText, cx, size * 0.45f, timePaint);
+        canvas.drawText(entryText, cx, size * 0.45f, entryPaint);
         canvas.drawLine(cx - 52f, size * 0.515f, cx + 52f, size * 0.515f, divPaint);
         canvas.drawText(exitText, cx, size * 0.70f, timePaint);
 
@@ -594,6 +609,11 @@ public class HaziraAttendanceWidget extends AppWidgetProvider {
 
     public static String getTodayKey() {
         return new SimpleDateFormat("yyyy-MM-dd", Locale.US).format(new Date());
+    }
+
+    private static boolean isWeekendToday() {
+        int dow = Calendar.getInstance().get(Calendar.DAY_OF_WEEK);
+        return dow == Calendar.FRIDAY || dow == Calendar.SATURDAY;
     }
 
     private static String toIsoString(Date d) {

@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { CalendarDays, FileSpreadsheet, Home, Moon, Settings, Sun } from 'lucide-react';
-import type { AppSettings, AttendanceRecord, UserProfile } from './types/attendance';
+import type { AppSettings, AttendanceRecord, LeaveType, UserProfile } from './types/attendance';
 import {
   computeArrivalWithSafetyOffset,
   buildSampleMonthRecords,
@@ -401,7 +401,7 @@ export default function App() {
     document.body.removeChild(anchor);
   };
 
-  const handleSaveLeaveDates = (dates: string[], note: string) => {
+  const handleSaveLeaveDates = (dates: string[], leaveType: LeaveType, note: string) => {
     setRecords((prev) => {
       const map = new Map(prev.map((r) => [r.date, r]));
       for (const d of dates) {
@@ -409,17 +409,18 @@ export default function App() {
           id: `att-${d}`,
           date: d,
           status: 'leave',
+          leaveType,
           arrivalTime: null,
           exitTime: null,
-          note: note || 'Out of Office',
+          note: note || undefined,
         });
       }
       return Array.from(map.values()).sort((a, b) => b.date.localeCompare(a.date));
     });
     showToast(
       dates.length === 1
-        ? `Marked ${dates[0]} as Out of Office`
-        : `Marked ${dates.length} days as Out of Office`
+        ? `Marked ${dates[0]} as ${leaveType} leave`
+        : `Marked ${dates.length} days as ${leaveType} leave`
     );
   };
 

@@ -1,7 +1,8 @@
 import { useEffect, useMemo, useState } from 'react';
 import { Trash2, X } from 'lucide-react';
-import type { AttendanceRecord, RecordStatus } from '../types/attendance';
+import type { AttendanceRecord, LeaveType, RecordStatus } from '../types/attendance';
 import {
+  LEAVE_TYPES,
   evaluateRecord,
   isoToTimeInput,
   parseTimeInputToIso,
@@ -25,6 +26,7 @@ export function EditRecordModal({
   onDelete,
 }: EditRecordModalProps) {
   const [status, setStatus] = useState<RecordStatus>('present');
+  const [leaveType, setLeaveType] = useState<LeaveType>('Casual');
   const [arrivalInput, setArrivalInput] = useState('');
   const [exitInput, setExitInput] = useState('');
   const [note, setNote] = useState('');
@@ -33,6 +35,7 @@ export function EditRecordModal({
   useEffect(() => {
     if (!record) return;
     setStatus(record.status);
+    setLeaveType(record.leaveType ?? 'Casual');
     setArrivalInput(isoToTimeInput(record.arrivalTime));
     setExitInput(isoToTimeInput(record.exitTime));
     setNote(record.note ?? '');
@@ -44,6 +47,7 @@ export function EditRecordModal({
     const draft: AttendanceRecord = {
       ...record,
       status,
+      leaveType: status === 'leave' ? leaveType : undefined,
       arrivalTime:
         status === 'present' && arrivalInput ? parseTimeInputToIso(record.date, arrivalInput) : null,
       exitTime:
@@ -57,7 +61,7 @@ export function EditRecordModal({
       note,
     };
     return evaluateRecord(draft, new Date(), use24Hour);
-  }, [record, status, arrivalInput, exitInput, note, use24Hour]);
+  }, [record, status, leaveType, arrivalInput, exitInput, note, use24Hour]);
 
   if (!record) return null;
 
@@ -66,6 +70,7 @@ export function EditRecordModal({
     onSave({
       ...record,
       status,
+      leaveType: status === 'leave' ? leaveType : undefined,
       arrivalTime:
         status === 'present' && arrivalInput ? parseTimeInputToIso(record.date, arrivalInput) : null,
       exitTime:
@@ -138,6 +143,38 @@ export function EditRecordModal({
             </button>
           </div>
 
+          {status === 'leave' && (
+            <div className="space-y-4">
+              <label className="block">
+                <span className="text-xs font-medium text-md-on-surface-variant">Leave type</span>
+                <select
+                  value={leaveType}
+                  onChange={(e) => setLeaveType(e.target.value as LeaveType)}
+                  className="mt-1.5 w-full min-h-[46px] px-3.5 rounded-2xl bg-md-surface-container border border-md-outline-variant text-sm text-md-on-surface focus:outline-none focus:border-md-primary cursor-pointer"
+                >
+                  {LEAVE_TYPES.map((type) => (
+                    <option key={type} value={type}>
+                      {type}
+                    </option>
+                  ))}
+                </select>
+              </label>
+
+              <label className="block">
+                <span className="text-xs font-medium text-md-on-surface-variant">
+                  Purpose of leave
+                </span>
+                <textarea
+                  rows={2}
+                  value={note}
+                  onChange={(e) => setNote(e.target.value)}
+                  placeholder="Briefly describe the purpose of your leave"
+                  className="mt-1.5 w-full px-3.5 py-2.5 rounded-2xl bg-md-surface-container border border-md-outline-variant text-sm text-md-on-surface placeholder:text-md-on-surface-variant/60 resize-none focus:outline-none focus:border-md-primary"
+                />
+              </label>
+            </div>
+          )}
+
           {status === 'present' && (
             <div className="grid grid-cols-2 gap-3">
               <div>
@@ -183,16 +220,18 @@ export function EditRecordModal({
             </div>
           )}
 
-          <label className="block">
-            <span className="text-xs font-medium text-md-on-surface-variant">Note (optional)</span>
-            <input
-              type="text"
-              value={note}
-              onChange={(e) => setNote(e.target.value)}
-              placeholder="Add a brief remark"
-              className="mt-1.5 w-full min-h-[46px] px-3.5 rounded-2xl bg-md-surface-container border border-md-outline-variant text-sm text-md-on-surface placeholder:text-md-on-surface-variant/60"
-            />
-          </label>
+          {status === 'present' && (
+            <label className="block">
+              <span className="text-xs font-medium text-md-on-surface-variant">Note (optional)</span>
+              <input
+                type="text"
+                value={note}
+                onChange={(e) => setNote(e.target.value)}
+                placeholder="Add a brief remark"
+                className="mt-1.5 w-full min-h-[46px] px-3.5 rounded-2xl bg-md-surface-container border border-md-outline-variant text-sm text-md-on-surface placeholder:text-md-on-surface-variant/60"
+              />
+            </label>
+          )}
 
           {/* Delete confirmation inline */}
           {confirmingDelete ? (

@@ -15,6 +15,7 @@ import {
   formatMonthLabel,
   formatPrettyDate,
   formatTimeDisplay,
+  getWeekendDatesInMonth,
   shiftMonthKey,
 } from '../lib/attendanceMath';
 
@@ -31,7 +32,11 @@ interface HistoryViewProps {
   onLoadSampleMonth: () => void;
 }
 
-type LogFilter = 'all' | 'compliant' | 'noncompliant' | 'leave';
+type LogFilter = 'all' | 'compliant' | 'noncompliant' | 'leave' | 'weekend';
+
+type HistoryRow =
+  | { kind: 'record'; date: string; ev: ReturnType<typeof evaluateRecord> }
+  | { kind: 'weekend'; date: string };
 
 export function HistoryView({
   records,
@@ -54,22 +59,47 @@ export function HistoryView({
       .map((r) => evaluateRecord(r, now, use24Hour));
   }, [records, selectedMonth, use24Hour]);
 
-  const filtered = useMemo(() => {
+  const monthRows = useMemo<HistoryRow[]>(() => {
+    const recordDates = new Set(evaluatedMonthRecords.map((ev) => ev.record.date));
+    const rows: HistoryRow[] = evaluatedMonthRecords.map((ev) => ({
+      kind: 'record',
+      date: ev.record.date,
+      ev,
+    }));
+    for (const wd of getWeekendDatesInMonth(selectedMonth)) {
+      if (!recordDates.has(wd)) {
+        rows.push({ kind: 'weekend', date: wd });
+      }
+    }
+    return rows.sort((a, b) => b.date.localeCompare(a.date));
+  }, [evaluatedMonthRecords, selectedMonth]);
+
+  const filtered = useMemo<HistoryRow[]>(() => {
     switch (filter) {
       case 'compliant':
-        return evaluatedMonthRecords.filter(
-          (ev) => ev.record.status === 'present' && ev.nonComplianceCount === 0
+        return monthRows.filter(
+          (row) =>
+            row.kind === 'record' &&
+            row.ev.record.status === 'present' &&
+            row.ev.nonComplianceCount === 0
         );
       case 'noncompliant':
-        return evaluatedMonthRecords.filter(
-          (ev) => ev.record.status === 'present' && ev.nonComplianceCount > 0
+        return monthRows.filter(
+          (row) =>
+            row.kind === 'record' &&
+            row.ev.record.status === 'present' &&
+            row.ev.nonComplianceCount > 0
         );
       case 'leave':
-        return evaluatedMonthRecords.filter((ev) => ev.record.status === 'leave');
+        return monthRows.filter(
+          (row) => row.kind === 'record' && row.ev.record.status === 'leave'
+        );
+      case 'weekend':
+        return monthRows.filter((row) => row.kind === 'weekend');
       default:
-        return evaluatedMonthRecords;
+        return monthRows;
     }
-  }, [evaluatedMonthRecords, filter]);
+  }, [monthRows, filter]);
 
   return (
     <div className="space-y-5">
@@ -130,7 +160,8 @@ export function HistoryView({
             { id: 'all', label: 'All Entries' },
             { id: 'compliant', label: 'On Time' },
             { id: 'noncompliant', label: 'Non-Compliant' },
-            { id: 'leave', label: 'Out of Office' },
+            { id: 'leave', label: 'On Leave' },
+            { id: 'weekend', label: 'Weekend' },
           ] as Array<{ id: LogFilter; label: string }>
         ).map((tab) => {
           const active = filter === tab.id;
@@ -197,16 +228,54 @@ export function HistoryView({
                 </tr>
               </thead>
               <tbody className="divide-y divide-md-outline-variant/40 text-sm">
-                {filtered.map((ev) => {
+                {filtered.map((row) => {
+                  if (row.kind === 'weekend') {
+                    return (
+                      <tr
+                        key={`wknd-${row.date}`}
+                        className="bg-md-surface-container/45 text-md-on-surface-variant"
+                      >
+                        <td className="py-3.5 px-5 font-medium whitespace-nowrap">
+                          <div>{formatPrettyDate(row.date)}</div>
+                          <div className="text-xs font-mono tabular-nums opacity-75">
+                            {row.date}
+                          </div>
+                        </td>
+                        <td className="py-3.5 px-4 whitespace-nowrap text-xs font-medium">
+                          Weekend
+                        </td>
+                        <td className="py-3.5 px-4 font-mono tabular-nums whitespace-nowrap">
+                          —
+                        </td>
+                        <td className="py-3.5 px-4 font-mono tabular-nums whitespace-nowrap">
+                          —
+                        </td>
+                        <td className="py-3.5 px-4 font-mono tabular-nums whitespace-nowrap">
+                          —
+                        </td>
+                        <td className="py-3.5 px-4 font-mono tabular-nums whitespace-nowrap">
+                          —
+                        </td>
+                        <td className="py-3.5 px-4 text-xs whitespace-nowrap">
+                          No entry required
+                        </td>
+                        <td className="py-3.5 px-5 text-right whitespace-nowrap text-xs opacity-50">
+                          —
+                        </td>
+                      </tr>
+                    );
+                  }
+
+                  const ev = row.ev;
                   const rec = ev.record;
                   const isLeave = rec.status === 'leave';
                   const arrStr = isLeave
-                    ? 'Out of Office'
+                    ? 'On leave'
                     : rec.arrivalTime
                       ? formatTimeDisplay(new Date(rec.arrivalTime), use24Hour)
                       : '—';
                   const exStr = isLeave
-                    ? '—'
+                    ? '--:--'
                     : rec.exitTime
                       ? formatTimeDisplay(new Date(rec.exitTime), use24Hour)
                       : '—';
@@ -234,14 +303,16 @@ export function HistoryView({
                                 : 'text-md-success'
                           }
                         >
-                          {ev.sheetStatus}
+                          {isLeave && rec.leaveType
+                            ? `Out of Office · ${rec.leaveType}`
+                            : ev.sheetStatus}
                         </span>
                       </td>
                       <td className="py-3.5 px-4 font-mono tabular-nums whitespace-nowrap text-md-on-surface">
                         {arrStr}
                       </td>
                       <td className="py-3.5 px-4 font-mono tabular-nums whitespace-nowrap text-md-on-surface-variant">
-                        {isLeave ? '—' : ev.targetExitLabel}
+                        {isLeave ? '--:--' : ev.targetExitLabel}
                       </td>
                       <td className="py-3.5 px-4 font-mono tabular-nums whitespace-nowrap text-md-on-surface">
                         {exStr}
@@ -252,7 +323,7 @@ export function HistoryView({
                       <td className="py-3.5 px-4 text-xs whitespace-nowrap">
                         {isLeave ? (
                           <span className="text-md-on-surface-variant">
-                            {rec.note || 'Out of Office'}
+                            {rec.note || ev.complianceSummary}
                           </span>
                         ) : ev.nonComplianceCount > 0 ? (
                           <span className="text-md-error font-medium">

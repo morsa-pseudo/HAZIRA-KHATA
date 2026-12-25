@@ -1,17 +1,19 @@
 import { useState } from 'react';
 import { CalendarOff, X } from 'lucide-react';
-import { getLocalDateKey } from '../lib/attendanceMath';
+import type { LeaveType } from '../types/attendance';
+import { LEAVE_TYPES, getLocalDateKey, isWeekendDateKey } from '../lib/attendanceMath';
 
 interface LeaveModalProps {
   open: boolean;
   onClose: () => void;
-  onSaveLeaveDates: (dates: string[], note: string) => void;
+  onSaveLeaveDates: (dates: string[], leaveType: LeaveType, note: string) => void;
 }
 
 export function LeaveModal({ open, onClose, onSaveLeaveDates }: LeaveModalProps) {
   const today = getLocalDateKey();
   const [startDate, setStartDate] = useState(today);
   const [endDate, setEndDate] = useState(today);
+  const [leaveType, setLeaveType] = useState<LeaveType>('Casual');
   const [note, setNote] = useState('');
   const [error, setError] = useState('');
 
@@ -33,13 +35,22 @@ export function LeaveModal({ open, onClose, onSaveLeaveDates }: LeaveModalProps)
 
     let safety = 0;
     while (cursor <= last && safety < 62) {
-      dates.push(getLocalDateKey(cursor));
+      const key = getLocalDateKey(cursor);
+      if (!isWeekendDateKey(key)) {
+        dates.push(key);
+      }
       cursor.setDate(cursor.getDate() + 1);
       safety += 1;
     }
 
-    onSaveLeaveDates(dates, note.trim());
+    if (dates.length === 0) {
+      setError('Selected date(s) fall on Friday or Saturday (Weekend). No leave entry is required.');
+      return;
+    }
+
+    onSaveLeaveDates(dates, leaveType, note.trim());
     setNote('');
+    setLeaveType('Casual');
     setError('');
     onClose();
   };
@@ -67,7 +78,7 @@ export function LeaveModal({ open, onClose, onSaveLeaveDates }: LeaveModalProps)
                 Record Leave
               </h2>
               <p className="text-xs text-md-on-surface-variant">
-                Logged as &ldquo;Out of Office&rdquo; in your records &amp; sheet
+                Fridays &amp; Saturdays are marked as Weekend automatically
               </p>
             </div>
           </div>
@@ -82,6 +93,21 @@ export function LeaveModal({ open, onClose, onSaveLeaveDates }: LeaveModalProps)
         </div>
 
         <form onSubmit={handleSubmit} className="mt-6 space-y-4">
+          <label className="block">
+            <span className="text-xs font-medium text-md-on-surface-variant">Leave type</span>
+            <select
+              value={leaveType}
+              onChange={(e) => setLeaveType(e.target.value as LeaveType)}
+              className="mt-1.5 w-full min-h-[46px] px-3.5 rounded-2xl bg-md-surface-container border border-md-outline-variant text-sm text-md-on-surface focus:outline-none focus:border-md-primary cursor-pointer"
+            >
+              {LEAVE_TYPES.map((type) => (
+                <option key={type} value={type}>
+                  {type}
+                </option>
+              ))}
+            </select>
+          </label>
+
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
             <label className="block">
               <span className="text-xs font-medium text-md-on-surface-variant">From date</span>
@@ -104,7 +130,10 @@ export function LeaveModal({ open, onClose, onSaveLeaveDates }: LeaveModalProps)
                 type="date"
                 value={endDate}
                 min={startDate}
-                onChange={(e) => setEndDate(e.target.value)}
+                onChange={(e) => {
+                  setEndDate(e.target.value);
+                  setError('');
+                }}
                 className="mt-1.5 w-full min-h-[46px] px-3.5 rounded-2xl bg-md-surface-container border border-md-outline-variant text-sm text-md-on-surface"
               />
             </label>
@@ -112,14 +141,14 @@ export function LeaveModal({ open, onClose, onSaveLeaveDates }: LeaveModalProps)
 
           <label className="block">
             <span className="text-xs font-medium text-md-on-surface-variant">
-              Reason / Note (optional)
+              Purpose of leave
             </span>
-            <input
-              type="text"
+            <textarea
+              rows={2}
               value={note}
               onChange={(e) => setNote(e.target.value)}
-              placeholder="e.g. Casual leave, sick day, personal errand"
-              className="mt-1.5 w-full min-h-[46px] px-3.5 rounded-2xl bg-md-surface-container border border-md-outline-variant text-sm text-md-on-surface placeholder:text-md-on-surface-variant/60"
+              placeholder="Briefly describe the purpose of your leave"
+              className="mt-1.5 w-full px-3.5 py-2.5 rounded-2xl bg-md-surface-container border border-md-outline-variant text-sm text-md-on-surface placeholder:text-md-on-surface-variant/60 resize-none focus:outline-none focus:border-md-primary"
             />
           </label>
 
@@ -137,7 +166,7 @@ export function LeaveModal({ open, onClose, onSaveLeaveDates }: LeaveModalProps)
               type="submit"
               className="min-h-[44px] px-6 rounded-full bg-md-primary text-md-on-primary text-sm font-semibold m3-press hover:brightness-95 cursor-pointer"
             >
-              Mark Out of Office
+              Mark On Leave
             </button>
           </div>
         </form>

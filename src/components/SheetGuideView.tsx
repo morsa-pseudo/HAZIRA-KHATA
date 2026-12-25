@@ -14,13 +14,23 @@ const DEFAULT_COLUMNS = [
   { heading: 'Date', example: '2026-12-23', rule: 'Local calendar date (YYYY-MM-DD)' },
   {
     heading: 'Status',
-    example: 'Present / Non-Compliant / Out of Office',
-    rule: 'Leave entries output exactly "Out of Office"',
+    example: 'Present / Non-Compliant / Out of Office / Weekend',
+    rule: 'Leave outputs "Out of Office"; Fridays & Saturdays are "Weekend"',
+  },
+  {
+    heading: 'Leave Type',
+    example: 'Casual / Earned / Exam / Others',
+    rule: 'Recorded automatically when registering leave',
+  },
+  {
+    heading: 'Purpose of Leave',
+    example: 'Family function / Medical rest',
+    rule: 'Description entered when registering or editing leave',
   },
   {
     heading: 'Arrival Time',
     example: '9:30 AM',
-    rule: 'Recorded when you tap Record Arrival (or "Out of Office")',
+    rule: 'Recorded when you tap Record Arrival (or "On leave")',
   },
   {
     heading: 'Calculated Exit',

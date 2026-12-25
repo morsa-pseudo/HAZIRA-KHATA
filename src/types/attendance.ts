@@ -7,12 +7,15 @@ export interface UserProfile {
 }
 
 export type RecordStatus = 'present' | 'leave';
+export type LeaveType = 'Casual' | 'Earned' | 'Exam' | 'Others';
 
 export interface AttendanceRecord {
   id: string;
   /** Local calendar date key YYYY-MM-DD */
   date: string;
   status: RecordStatus;
+  /** Selected leave category when status === 'leave' */
+  leaveType?: LeaveType;
   /** ISO timestamp or null if Out of Office / not punched yet */
   arrivalTime: string | null;
   /** ISO timestamp or null if Out of Office / not punched out yet */

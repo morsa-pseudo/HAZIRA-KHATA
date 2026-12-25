@@ -4,6 +4,8 @@ import type { EvaluatedAttendance, WidgetConfig } from '../types/attendance';
 import {
   formatTimeDisplay,
   formatTimeParts,
+  getLocalDateKey,
+  isWeekendDateKey,
 } from '../lib/attendanceMath';
 import { ExpressiveShapeContainer, getShapePath } from './ExpressiveShapes';
 
@@ -90,19 +92,22 @@ export function ShapeClockWidget({
     ? new Date(evaluatedToday.record.exitTime)
     : null;
   const isLeave = evaluatedToday?.record.status === 'leave';
+  const isWeekend = !evaluatedToday && isWeekendDateKey(getLocalDateKey(now));
+  const isStatusDay = isLeave || isWeekend;
+  const statusWord = isLeave ? 'On leave' : 'Weekend';
   // Show actual exit once recorded, otherwise calculated exit
   const displayedExitDate = actualExitDate ?? evaluatedToday?.targetExitTime ?? null;
   const targetExitDate = displayedExitDate;
 
   const arrivalParts = formatTimeParts(arrivalDate, config.use24Hour);
   const exitParts = formatTimeParts(displayedExitDate, config.use24Hour);
-  const arrivalLabel = isLeave
-    ? 'OOO'
+  const arrivalLabel = isStatusDay
+    ? statusWord
     : arrivalDate
       ? formatTimeDisplay(arrivalDate, config.use24Hour)
       : '--:--';
-  const exitLabel = isLeave
-    ? 'Leave'
+  const exitLabel = isStatusDay
+    ? '--:--'
     : displayedExitDate
       ? formatTimeDisplay(displayedExitDate, config.use24Hour)
       : '--:--';
@@ -162,12 +167,18 @@ export function ShapeClockWidget({
               Entry
             </span>
             <span
-              className="font-mono font-bold text-2xl leading-tight tabular-nums tracking-tight"
+              className={`font-bold leading-tight tracking-tight text-center ${
+                isStatusDay ? 'text-base sm:text-lg' : 'font-mono text-2xl tabular-nums'
+              }`}
               style={{ color: tones.shapeText }}
             >
-              {isLeave ? 'OOO' : arrivalDate ? `${arrivalParts.hour}:${arrivalParts.minute}` : '--:--'}
+              {isStatusDay
+                ? statusWord
+                : arrivalDate
+                  ? `${arrivalParts.hour}:${arrivalParts.minute}`
+                  : '--:--'}
             </span>
-            {!isLeave && arrivalParts.meridiem && (
+            {!isStatusDay && arrivalParts.meridiem && (
               <span
                 className="text-[11px] font-medium opacity-75"
                 style={{ color: tones.shapeText }}
@@ -192,13 +203,13 @@ export function ShapeClockWidget({
               className="font-mono font-bold text-2xl leading-tight tabular-nums tracking-tight"
               style={{ color: tones.secondaryText }}
             >
-              {isLeave
-                ? 'Leave'
+              {isStatusDay
+                ? '--:--'
                 : targetExitDate
                   ? `${exitParts.hour}:${exitParts.minute}`
                   : '--:--'}
             </span>
-            {!isLeave && exitParts.meridiem && (
+            {!isStatusDay && exitParts.meridiem && (
               <span
                 className="text-[11px] font-medium opacity-75"
                 style={{ color: tones.secondaryText }}
@@ -226,11 +237,15 @@ export function ShapeClockWidget({
                 {actualExitDate ? 'In · Actual Exit' : 'In · Out'}
               </span>
               <span
-                className="font-mono font-bold text-2xl sm:text-3xl tabular-nums tracking-tight"
+                className={`font-bold tracking-tight text-center ${
+                  isStatusDay
+                    ? 'text-lg sm:text-xl'
+                    : 'font-mono text-2xl sm:text-3xl tabular-nums'
+                }`}
                 style={{ color: tones.shapeText }}
               >
-                {isLeave
-                  ? 'OUT'
+                {isStatusDay
+                  ? statusWord
                   : arrivalDate
                     ? `${arrivalParts.hour}:${arrivalParts.minute}`
                     : '--:--'}
@@ -243,13 +258,13 @@ export function ShapeClockWidget({
                 className="font-mono font-bold text-2xl sm:text-3xl tabular-nums tracking-tight opacity-90"
                 style={{ color: tones.shapeText }}
               >
-                {isLeave
-                  ? 'OFC'
+                {isStatusDay
+                  ? '--:--'
                   : targetExitDate
                     ? `${exitParts.hour}:${exitParts.minute}`
                     : '--:--'}
               </span>
-              {!isLeave && targetExitDate && exitParts.meridiem && (
+              {!isStatusDay && targetExitDate && exitParts.meridiem && (
                 <span
                   className="text-[11px] font-medium opacity-75 mt-1"
                   style={{ color: tones.shapeText }}

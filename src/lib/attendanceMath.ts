@@ -1,4 +1,11 @@
-import type { AttendanceRecord, EvaluatedAttendance, MonthlySummary } from '../types/attendance';
+import type {
+  AttendanceRecord,
+  EvaluatedAttendance,
+  LeaveType,
+  MonthlySummary,
+} from '../types/attendance';
+
+export const LEAVE_TYPES: LeaveType[] = ['Casual', 'Earned', 'Exam', 'Others'];
 
 /** Core office timing rules (minutes since local midnight) */
 export const FLEX_START_MINUTES = 9 * 60; // 09:00 AM
@@ -8,6 +15,28 @@ export const MIN_EXIT_MINUTES = 17 * 60 + 30; // 05:30 PM
 export const MAX_NONCOMPLIANT_EXIT_MINUTES = 18 * 60 + 30; // 06:30 PM
 export const NON_COMPLIANCE_PER_LEAVE = 3;
 export const ENTRY_SAFETY_OFFSET_MINUTES = 1; // Record arrival +1 min later for safety
+
+/** Returns true if the local YYYY-MM-DD date falls on Friday (5) or Saturday (6). */
+export function isWeekendDateKey(dateKey: string): boolean {
+  const [y, m, d] = dateKey.split('-').map(Number);
+  const day = new Date(y, m - 1, d).getDay();
+  return day === 5 || day === 6;
+}
+
+/** Returns all Friday & Saturday YYYY-MM-DD date keys within a YYYY-MM month. */
+export function getWeekendDatesInMonth(monthKey: string): string[] {
+  const [y, m] = monthKey.split('-').map(Number);
+  const daysInMonth = new Date(y, m, 0).getDate();
+  const result: string[] = [];
+  for (let d = 1; d <= daysInMonth; d += 1) {
+    const dt = new Date(y, m - 1, d);
+    const dow = dt.getDay();
+    if (dow === 5 || dow === 6) {
+      result.push(getLocalDateKey(dt));
+    }
+  }
+  return result;
+}
 
 export function applyArrivalSafetyOffset(date: Date = new Date()): Date {
   return new Date(date.getTime() + ENTRY_SAFETY_OFFSET_MINUTES * 60 * 1000);
@@ -150,6 +179,9 @@ export function evaluateRecord(
   use24Hour = false
 ): EvaluatedAttendance {
   if (record.status === 'leave') {
+    const leaveLabel = record.leaveType
+      ? `Out of Office · ${record.leaveType}`
+      : 'Out of Office';
     return {
       record,
       isLateArrival: false,
@@ -160,7 +192,7 @@ export function evaluateRecord(
       workedMinutes: null,
       remainingMinutes: null,
       isBeforeFlexStart: false,
-      complianceSummary: 'Out of Office',
+      complianceSummary: leaveLabel,
       sheetStatus: 'Out of Office',
     };
   }
@@ -330,6 +362,8 @@ export function exportRecordsToCsv(records: AttendanceRecord[], use24Hour = fals
   const headers = [
     'Date',
     'Status',
+    'Leave Type',
+    'Purpose of Leave',
     'Arrival Time',
     'Calculated Exit Time',
     'Actual Exit Time',
@@ -340,19 +374,37 @@ export function exportRecordsToCsv(records: AttendanceRecord[], use24Hour = fals
     'Notes',
   ];
 
-  const sorted = [...records].sort((a, b) => a.date.localeCompare(b.date));
-  const rows = sorted.map((rec) => {
+  const byDate = new Map(records.map((r) => [r.date, r]));
+  const months = new Set(records.map((r) => r.date.slice(0, 7)));
+  const weekendDates: string[] = [];
+  for (const mk of months) {
+    for (const wd of getWeekendDatesInMonth(mk)) {
+      if (!byDate.has(wd)) weekendDates.push(wd);
+    }
+  }
+
+  const allDates = [...Array.from(byDate.keys()), ...weekendDates].sort((a, b) =>
+    a.localeCompare(b)
+  );
+  const rows = allDates.map((dateStr) => {
+    const rec = byDate.get(dateStr);
+    if (!rec) {
+      const cells = [dateStr, 'Weekend', '', '', '', '', '', '', 'No', 'No', '0', ''];
+      return cells.map((c) => `"${String(c).replace(/"/g, '""')}"`).join(',');
+    }
     const ev = evaluateRecord(rec, new Date(), use24Hour);
+    const leaveTypeStr = rec.status === 'leave' ? rec.leaveType ?? '' : '';
+    const leavePurposeStr = rec.status === 'leave' ? rec.note ?? '' : '';
     const arrivalStr =
       rec.status === 'leave'
-        ? 'Out of Office'
+        ? 'On leave'
         : rec.arrivalTime
           ? formatTimeDisplay(new Date(rec.arrivalTime), use24Hour)
           : '';
-    const targetExitStr = rec.status === 'leave' ? 'Out of Office' : ev.targetExitLabel;
+    const targetExitStr = rec.status === 'leave' ? '--:--' : ev.targetExitLabel;
     const actualExitStr =
       rec.status === 'leave'
-        ? 'Out of Office'
+        ? '--:--'
         : rec.exitTime
           ? formatTimeDisplay(new Date(rec.exitTime), use24Hour)
           : '';
@@ -362,6 +414,8 @@ export function exportRecordsToCsv(records: AttendanceRecord[], use24Hour = fals
     const cells = [
       rec.date,
       ev.sheetStatus,
+      leaveTypeStr,
+      leavePurposeStr,
       arrivalStr,
       targetExitStr,
       actualExitStr,
@@ -369,7 +423,7 @@ export function exportRecordsToCsv(records: AttendanceRecord[], use24Hour = fals
       ev.isLateArrival ? 'Yes' : 'No',
       ev.isEarlyExit ? 'Yes' : 'No',
       String(ev.nonComplianceCount),
-      rec.note || '',
+      rec.status === 'leave' ? '' : rec.note || '',
     ];
     return cells.map((c) => `"${String(c).replace(/"/g, '""')}"`).join(',');
   });
@@ -382,6 +436,7 @@ export function buildSampleMonthRecords(monthKey: string): AttendanceRecord[] {
   const sampleSpecs: Array<{
     day: number;
     status: 'present' | 'leave';
+    leaveType?: LeaveType;
     arrival?: [number, number];
     exit?: [number, number];
     note?: string;
@@ -389,14 +444,14 @@ export function buildSampleMonthRecords(monthKey: string): AttendanceRecord[] {
     { day: 1, status: 'present', arrival: [9, 15], exit: [17, 45], note: 'Smooth morning' },
     { day: 2, status: 'present', arrival: [9, 30], exit: [18, 0] },
     { day: 3, status: 'present', arrival: [10, 18], exit: [18, 30], note: 'Traffic delay' },
-    { day: 4, status: 'leave', note: 'Out of Office — personal errand' },
+    { day: 4, status: 'leave', leaveType: 'Casual', note: 'Personal errand' },
     { day: 5, status: 'present', arrival: [9, 45], exit: [18, 15] },
     { day: 8, status: 'present', arrival: [9, 10], exit: [17, 15], note: 'Left early for clinic' },
     { day: 9, status: 'present', arrival: [9, 55], exit: [18, 25] },
     { day: 10, status: 'present', arrival: [10, 24], exit: [18, 30], note: 'Metro outage' },
     { day: 11, status: 'present', arrival: [9, 20], exit: [17, 50] },
     { day: 12, status: 'present', arrival: [10, 12], exit: [18, 30], note: 'Client call from home' },
-    { day: 15, status: 'leave', note: 'Out of Office — family event' },
+    { day: 15, status: 'leave', leaveType: 'Earned', note: 'Family event' },
     { day: 16, status: 'present', arrival: [9, 5], exit: [17, 35] },
   ];
 
@@ -404,8 +459,8 @@ export function buildSampleMonthRecords(monthKey: string): AttendanceRecord[] {
   return sampleSpecs
     .map((spec) => {
       const dateStr = `${year}-${String(month).padStart(2, '0')}-${String(spec.day).padStart(2, '0')}`;
-      // Don't overwrite today so user can still punch in cleanly
-      if (dateStr === todayKey) return null;
+      // Skip today and Friday/Saturday weekends
+      if (dateStr === todayKey || isWeekendDateKey(dateStr)) return null;
       const arrivalIso = spec.arrival
         ? new Date(year, month - 1, spec.day, spec.arrival[0], spec.arrival[1]).toISOString()
         : null;
@@ -416,6 +471,7 @@ export function buildSampleMonthRecords(monthKey: string): AttendanceRecord[] {
         id: `sample-${dateStr}`,
         date: dateStr,
         status: spec.status,
+        ...(spec.status === 'leave' ? { leaveType: spec.leaveType ?? 'Casual' } : {}),
         arrivalTime: arrivalIso,
         exitTime: exitIso,
         note: spec.note,
