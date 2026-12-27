@@ -43,7 +43,9 @@ export function applyArrivalSafetyOffset(date: Date = new Date()): Date {
 }
 
 /**
- * Apply the +1 minute safety margin on arrival recording:
+ * Apply arrival capture rules on tap:
+ * - Before 9:00 AM (Sun–Thu early arrival), capture arrival as sharp 9:00 AM
+ *   with no extra safety offset (calculated exit = 5:30 PM).
  * - At sharp 10:00 AM (10:00:00–10:00:59), keep arrival at 10:00 AM (compliant)
  *   and apply the +1m safety margin to the calculated exit time (6:31 PM) instead.
  * - At all other times, record arrival +1 minute later as before.
@@ -51,17 +53,36 @@ export function applyArrivalSafetyOffset(date: Date = new Date()): Date {
 export function computeArrivalWithSafetyOffset(tapDate: Date = new Date()): {
   arrivalDate: Date;
   exitSafetyOffsetMinutes: number;
+  clampedToFlexStart: boolean;
 } {
   const tapMinutes = tapDate.getHours() * 60 + tapDate.getMinutes();
+  if (tapMinutes < FLEX_START_MINUTES) {
+    const clamped = new Date(
+      tapDate.getFullYear(),
+      tapDate.getMonth(),
+      tapDate.getDate(),
+      Math.floor(FLEX_START_MINUTES / 60),
+      FLEX_START_MINUTES % 60,
+      0,
+      0
+    );
+    return {
+      arrivalDate: clamped,
+      exitSafetyOffsetMinutes: 0,
+      clampedToFlexStart: true,
+    };
+  }
   if (tapMinutes === FLEX_END_MINUTES) {
     return {
       arrivalDate: new Date(tapDate.getTime()),
       exitSafetyOffsetMinutes: ENTRY_SAFETY_OFFSET_MINUTES,
+      clampedToFlexStart: false,
     };
   }
   return {
     arrivalDate: applyArrivalSafetyOffset(tapDate),
     exitSafetyOffsetMinutes: 0,
+    clampedToFlexStart: false,
   };
 }
 

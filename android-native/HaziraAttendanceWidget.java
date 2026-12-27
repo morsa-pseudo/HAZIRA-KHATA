@@ -113,13 +113,21 @@ public class HaziraAttendanceWidget extends AppWidgetProvider {
                 String currentStatus = prefs.getString(KEY_STATUS, "none");
                 String existingArrival = prefs.getString(KEY_ARRIVAL_ISO, "");
                 if (!"leave".equals(currentStatus) && (existingArrival == null || existingArrival.isEmpty())) {
-                    // Safety rule: add +1m to arrival, EXCEPT at sharp 10:00 AM where
-                    // arrival stays 10:00 AM (compliant) and calculated exit gets +1m (6:31 PM).
+                    // Capture rules: before 9:00 AM clamps to sharp 9:00 AM (no extra offset);
+                    // sharp 10:00 AM stays 10:00 AM (compliant) with +1m exit (6:31 PM);
+                    // otherwise record arrival +1m later.
                     Calendar nowCal = Calendar.getInstance();
                     int nowMins = nowCal.get(Calendar.HOUR_OF_DAY) * 60 + nowCal.get(Calendar.MINUTE);
                     Date arrivalDate;
                     int exitSafetyMin;
-                    if (nowMins == FLEX_END_MINUTES) {
+                    if (nowMins < FLEX_START_MINUTES) {
+                        nowCal.set(Calendar.HOUR_OF_DAY, 9);
+                        nowCal.set(Calendar.MINUTE, 0);
+                        nowCal.set(Calendar.SECOND, 0);
+                        nowCal.set(Calendar.MILLISECOND, 0);
+                        arrivalDate = nowCal.getTime();
+                        exitSafetyMin = 0;
+                    } else if (nowMins == FLEX_END_MINUTES) {
                         arrivalDate = nowCal.getTime();
                         exitSafetyMin = 1;
                     } else {

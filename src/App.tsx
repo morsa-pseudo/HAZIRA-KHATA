@@ -348,9 +348,10 @@ export default function App() {
   );
 
   const handleRecordArrival = () => {
-    // Safety rule: record arrival +1m later, EXCEPT at sharp 10:00 AM where
-    // arrival stays 10:00 AM (compliant) and calculated exit gets +1m (6:31 PM).
-    const { arrivalDate, exitSafetyOffsetMinutes } = computeArrivalWithSafetyOffset(new Date());
+    // Capture rules: before 9:00 AM clamps to sharp 9:00 AM; sharp 10:00 AM keeps
+    // arrival at 10:00 AM (compliant) with +1m exit margin (6:31 PM); otherwise +1m arrival.
+    const { arrivalDate, exitSafetyOffsetMinutes, clampedToFlexStart } =
+      computeArrivalWithSafetyOffset(new Date());
     const newRecord: AttendanceRecord = {
       id: `att-${todayKey}`,
       date: todayKey,
@@ -364,12 +365,15 @@ export default function App() {
       return [newRecord, ...filtered];
     });
     const ev = evaluateRecord(newRecord, arrivalDate, settings.widget.use24Hour);
+    const arrLabel = formatTimeDisplay(arrivalDate, settings.widget.use24Hour);
     showToast(
-      ev.isLateArrival
-        ? `Arrival recorded at ${formatTimeDisplay(arrivalDate, settings.widget.use24Hour)} (+1m) · Exit by 6:30 PM`
-        : exitSafetyOffsetMinutes > 0
-          ? `Arrival recorded at ${formatTimeDisplay(arrivalDate, settings.widget.use24Hour)} · Exit at ${ev.targetExitLabel} (+1m)`
-          : `Arrival recorded at ${formatTimeDisplay(arrivalDate, settings.widget.use24Hour)} (+1m) · Exit at ${ev.targetExitLabel}`
+      clampedToFlexStart
+        ? `Arrival recorded as ${arrLabel} (earliest entry) · Exit at ${ev.targetExitLabel}`
+        : ev.isLateArrival
+          ? `Arrival recorded at ${arrLabel} (+1m) · Exit by 6:30 PM`
+          : exitSafetyOffsetMinutes > 0
+            ? `Arrival recorded at ${arrLabel} · Exit at ${ev.targetExitLabel} (+1m)`
+            : `Arrival recorded at ${arrLabel} (+1m) · Exit at ${ev.targetExitLabel}`
     );
   };
 
