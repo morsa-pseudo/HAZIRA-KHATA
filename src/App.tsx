@@ -18,6 +18,7 @@ import {
   setNativeSystemBarStyle,
 } from './lib/nativeWidgetBridge';
 import { applyBrowserFavicon } from './lib/appIcons';
+import { getSafeExternalUrl } from './lib/urlSafety';
 import { HomeView } from './components/HomeView';
 import { HistoryView } from './components/HistoryView';
 import { SheetGuideView } from './components/SheetGuideView';
@@ -129,6 +130,7 @@ export default function App() {
   const toastHideTimerRef = useRef<number | null>(null);
   const toastRemoveTimerRef = useRef<number | null>(null);
   const toastEnterRafRef = useRef<number | null>(null);
+  const lastWidgetSyncSigRef = useRef<string>('');
 
   const resolvedDark =
     settings.themeMode === 'dark' || (settings.themeMode === 'system' && systemDark);
@@ -241,20 +243,36 @@ export default function App() {
     };
   }, []);
 
-  // Refresh todayKey automatically at midnight or when returning from background
+  // Refresh todayKey automatically at midnight or when returning from background (paused when hidden)
   useEffect(() => {
+    let id: number | null = null;
     const checkDateRollover = () => {
       const nextKey = getLocalDateKey();
       setTodayKey((prev) => (prev === nextKey ? prev : nextKey));
     };
-    const id = window.setInterval(checkDateRollover, 15000);
-    const onVisible = () => {
-      if (document.visibilityState === 'visible') checkDateRollover();
+    const startTimer = () => {
+      if (id !== null || document.visibilityState !== 'visible') return;
+      id = window.setInterval(checkDateRollover, 60000);
     };
+    const stopTimer = () => {
+      if (id !== null) {
+        window.clearInterval(id);
+        id = null;
+      }
+    };
+    const onVisible = () => {
+      if (document.visibilityState === 'visible') {
+        checkDateRollover();
+        startTimer();
+      } else {
+        stopTimer();
+      }
+    };
+    startTimer();
     document.addEventListener('visibilitychange', onVisible);
     window.addEventListener('focus', checkDateRollover);
     return () => {
-      window.clearInterval(id);
+      stopTimer();
       document.removeEventListener('visibilitychange', onVisible);
       window.removeEventListener('focus', checkDateRollover);
     };
@@ -296,7 +314,13 @@ export default function App() {
     syncFromWidget();
     const checkPendingRoute = async () => {
       const pending = await consumeNativePendingRoute();
-      if (pending === 'widget' || pending === 'profile' || pending === 'themes' || pending === 'notifications') {
+      if (
+        pending === 'widget' ||
+        pending === 'profile' ||
+        pending === 'themes' ||
+        pending === 'notifications' ||
+        pending === 'updates'
+      ) {
         if (pending === 'widget') setWelcomeOpen(false);
         setSettingsTab(pending);
         setSettingsOpen(true);
@@ -320,8 +344,21 @@ export default function App() {
   }, [todayKey]);
 
   // Push today's record, full Shape Clock config, and active theme colors to the native widget
+  // Skip redundant Binder IPC calls when payload signature is unchanged
   useEffect(() => {
+    const sig = JSON.stringify({
+      todayKey,
+      status: todayRecord?.status ?? 'none',
+      arrivalTime: todayRecord?.arrivalTime ?? '',
+      exitTime: todayRecord?.exitTime ?? '',
+      exitSafetyOffsetMinutes: todayRecord?.exitSafetyOffsetMinutes ?? 0,
+      widget: settings.widget,
+      palette: settings.palette,
+      resolvedDark,
+    });
+    if (sig === lastWidgetSyncSigRef.current) return;
     const raf = window.requestAnimationFrame(() => {
+      lastWidgetSyncSigRef.current = sig;
       pushTodayToNativeWidget(todayKey, todayRecord, settings.widget);
     });
     return () => window.cancelAnimationFrame(raf);
@@ -399,8 +436,13 @@ export default function App() {
       showToast('Please add your Google sheet link first', 2000);
       return;
     }
+    const safeUrl = getSafeExternalUrl(trimmedUrl, false);
+    if (!safeUrl) {
+      showToast('Please enter a valid https:// Google Sheet link', 2500);
+      return;
+    }
     const anchor = document.createElement('a');
-    anchor.href = trimmedUrl;
+    anchor.href = safeUrl;
     anchor.target = '_blank';
     anchor.rel = 'noopener noreferrer';
     document.body.appendChild(anchor);

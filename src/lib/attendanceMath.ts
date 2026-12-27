@@ -404,6 +404,14 @@ export function exportRecordsToCsv(records: AttendanceRecord[], use24Hour = fals
     }
   }
 
+  const escapeCsvCell = (raw: string): string => {
+    const str = String(raw);
+    const needsFormulaGuard =
+      /^[=+@\t\r]/.test(str) || (/^-/.test(str) && str !== '--:--' && !/^-\d+(\.\d+)?$/.test(str));
+    const safe = needsFormulaGuard ? `'${str}` : str;
+    return `"${safe.replace(/"/g, '""')}"`;
+  };
+
   const allDates = [...Array.from(byDate.keys()), ...weekendDates].sort((a, b) =>
     a.localeCompare(b)
   );
@@ -411,7 +419,7 @@ export function exportRecordsToCsv(records: AttendanceRecord[], use24Hour = fals
     const rec = byDate.get(dateStr);
     if (!rec) {
       const cells = [dateStr, 'Weekend', '', '', '', '', '', '', 'No', 'No', '0', ''];
-      return cells.map((c) => `"${String(c).replace(/"/g, '""')}"`).join(',');
+      return cells.map(escapeCsvCell).join(',');
     }
     const ev = evaluateRecord(rec, new Date(), use24Hour);
     const leaveTypeStr = rec.status === 'leave' ? rec.leaveType ?? '' : '';
@@ -446,7 +454,7 @@ export function exportRecordsToCsv(records: AttendanceRecord[], use24Hour = fals
       String(ev.nonComplianceCount),
       rec.status === 'leave' ? '' : rec.note || '',
     ];
-    return cells.map((c) => `"${String(c).replace(/"/g, '""')}"`).join(',');
+    return cells.map(escapeCsvCell).join(',');
   });
 
   return [headers.join(','), ...rows].join('\n');

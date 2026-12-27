@@ -14,13 +14,17 @@ import android.graphics.Color;
 import android.graphics.Paint;
 import android.graphics.RectF;
 import android.graphics.Typeface;
+import android.os.PowerManager;
 import android.view.View;
 import android.widget.RemoteViews;
 
 import java.text.SimpleDateFormat;
+import java.util.ArrayList;
 import java.util.Calendar;
 import java.util.Date;
+import java.util.List;
 import java.util.Locale;
+import java.util.UUID;
 
 public class HaziraAttendanceWidget extends AppWidgetProvider {
 
@@ -29,6 +33,8 @@ public class HaziraAttendanceWidget extends AppWidgetProvider {
     public static final String ACTION_EXIT = "com.hazirakhata.app.ACTION_RECORD_EXIT";
     public static final String ACTION_MIDNIGHT_RESET = "com.hazirakhata.app.ACTION_MIDNIGHT_RESET";
     public static final String ACTION_ANALOG_TICK = "com.hazirakhata.app.ACTION_ANALOG_TICK";
+    private static final String KEY_WIDGET_NONCE = "widget_action_nonce";
+    private static final String EXTRA_WIDGET_NONCE = "hazira_nonce";
 
     // Attendance state keys
     public static final String KEY_DATE = "date";
@@ -99,14 +105,20 @@ public class HaziraAttendanceWidget extends AppWidgetProvider {
         if (action == null) return;
 
         if (ACTION_MIDNIGHT_RESET.equals(action)) {
+            if (!hasValidNonce(context, intent)) return;
             resetForNewDay(context);
             scheduleMidnightReset(context);
             updateAllWidgets(context);
         } else if (ACTION_ANALOG_TICK.equals(action)) {
+            if (!hasValidNonce(context, intent)) return;
             ensureTodayFresh(context);
-            updateAllWidgets(context);
+            PowerManager pm = (PowerManager) context.getSystemService(Context.POWER_SERVICE);
+            if (pm == null || pm.isInteractive()) {
+                updateAllWidgets(context);
+            }
             scheduleAnalogTickIfNeeded(context);
         } else if (ACTION_ENTRY.equals(action)) {
+            if (!hasValidNonce(context, intent)) return;
             ensureTodayFresh(context);
             if (!isWeekendToday()) {
                 SharedPreferences prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE);
@@ -146,6 +158,7 @@ public class HaziraAttendanceWidget extends AppWidgetProvider {
             scheduleMidnightReset(context);
             updateAllWidgets(context);
         } else if (ACTION_EXIT.equals(action)) {
+            if (!hasValidNonce(context, intent)) return;
             ensureTodayFresh(context);
             if (!isWeekendToday()) {
                 SharedPreferences prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE);
@@ -180,6 +193,28 @@ public class HaziraAttendanceWidget extends AppWidgetProvider {
         if (!today.equals(savedDate)) {
             resetForNewDay(context);
         }
+    }
+
+    private static String getOrCreateNonce(Context context) {
+        SharedPreferences prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE);
+        String nonce = prefs.getString(KEY_WIDGET_NONCE, "");
+        if (nonce == null || nonce.isEmpty()) {
+            nonce = UUID.randomUUID().toString();
+            prefs.edit().putString(KEY_WIDGET_NONCE, nonce).apply();
+        }
+        return nonce;
+    }
+
+    private static boolean hasValidNonce(Context context, Intent intent) {
+        String expected = getOrCreateNonce(context);
+        String actual = intent.getStringExtra(EXTRA_WIDGET_NONCE);
+        return expected.equals(actual);
+    }
+
+    private static Intent newInternalWidgetIntent(Context context, String action) {
+        return new Intent(context, HaziraAttendanceWidget.class)
+            .setAction(action)
+            .putExtra(EXTRA_WIDGET_NONCE, getOrCreateNonce(context));
     }
 
     private static void resetForNewDay(Context context) {
@@ -259,84 +294,90 @@ public class HaziraAttendanceWidget extends AppWidgetProvider {
         String stackedTopLabel = actualExitDate != null ? "In · Actual Exit" : "In · Out";
 
         RemoteViews views = new RemoteViews(context.getPackageName(), R.layout.hazira_widget);
+        List<Bitmap> tempBitmaps = new ArrayList<>(3);
 
-        if (showCardBg) {
-            views.setViewVisibility(R.id.widget_card_bg, View.VISIBLE);
-            views.setImageViewBitmap(R.id.widget_card_bg, renderCardBackground(cardBg, cardStroke));
-        } else {
-            views.setViewVisibility(R.id.widget_card_bg, View.GONE);
-        }
+        try {
+            if (showCardBg) {
+                Bitmap bgBmp = renderCardBackground(cardBg, cardStroke);
+                tempBitmaps.add(bgBmp);
+                views.setViewVisibility(R.id.widget_card_bg, View.VISIBLE);
+                views.setImageViewBitmap(R.id.widget_card_bg, bgBmp);
+            } else {
+                views.setViewVisibility(R.id.widget_card_bg, View.GONE);
+            }
 
-        views.setViewVisibility(R.id.widget_mode_duo, "duo".equals(layout) ? View.VISIBLE : View.GONE);
-        views.setViewVisibility(R.id.widget_mode_stacked, "stacked".equals(layout) ? View.VISIBLE : View.GONE);
-        views.setViewVisibility(R.id.widget_mode_inline, "inline".equals(layout) ? View.VISIBLE : View.GONE);
-        views.setViewVisibility(R.id.widget_mode_analog, "analog".equals(layout) ? View.VISIBLE : View.GONE);
+            views.setViewVisibility(R.id.widget_mode_duo, "duo".equals(layout) ? View.VISIBLE : View.GONE);
+            views.setViewVisibility(R.id.widget_mode_stacked, "stacked".equals(layout) ? View.VISIBLE : View.GONE);
+            views.setViewVisibility(R.id.widget_mode_inline, "inline".equals(layout) ? View.VISIBLE : View.GONE);
+            views.setViewVisibility(R.id.widget_mode_analog, "analog".equals(layout) ? View.VISIBLE : View.GONE);
 
-        PendingIntent entryPending = isStatusDay ? null : PendingIntent.getBroadcast(
-            context, 1001,
-            new Intent(context, HaziraAttendanceWidget.class).setAction(ACTION_ENTRY),
-            PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE
-        );
-        PendingIntent exitPending = isStatusDay ? null : PendingIntent.getBroadcast(
-            context, 1002,
-            new Intent(context, HaziraAttendanceWidget.class).setAction(ACTION_EXIT),
-            PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE
-        );
+            PendingIntent entryPending = isStatusDay ? null : PendingIntent.getBroadcast(
+                context, 1001,
+                newInternalWidgetIntent(context, ACTION_ENTRY),
+                PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE
+            );
+            PendingIntent exitPending = isStatusDay ? null : PendingIntent.getBroadcast(
+                context, 1002,
+                newInternalWidgetIntent(context, ACTION_EXIT),
+                PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE
+            );
 
-        if ("stacked".equals(layout)) {
-            views.setImageViewBitmap(
-                R.id.widget_stacked_img,
-                renderStackedShape(
+            if ("stacked".equals(layout)) {
+                Bitmap stackedBmp = renderStackedShape(
                     primaryShape, shapeFill, shapeText, stackedTopLabel, entryClock, exitClock,
                     (!isStatusDay && !entryMeridiem.isEmpty() && !exitMeridiem.isEmpty())
                         ? entryMeridiem + " → " + exitMeridiem : ""
-                )
-            );
-            views.setOnClickPendingIntent(R.id.widget_stacked_entry_zone, entryPending);
-            views.setOnClickPendingIntent(R.id.widget_stacked_exit_zone, exitPending);
-        } else if ("inline".equals(layout)) {
-            views.setImageViewBitmap(
-                R.id.widget_inline_img,
-                renderInlineBar(
+                );
+                tempBitmaps.add(stackedBmp);
+                views.setImageViewBitmap(R.id.widget_stacked_img, stackedBmp);
+                views.setOnClickPendingIntent(R.id.widget_stacked_entry_zone, entryPending);
+                views.setOnClickPendingIntent(R.id.widget_stacked_exit_zone, exitPending);
+            } else if ("inline".equals(layout)) {
+                Bitmap inlineBmp = renderInlineBar(
                     primaryShape, shapeFill, shapeText, secondaryFill, secondaryText,
                     entryFull, exitFull, targetOrActualExitLabel
-                )
-            );
-            views.setOnClickPendingIntent(R.id.widget_inline_entry_zone, entryPending);
-            views.setOnClickPendingIntent(R.id.widget_inline_exit_zone, exitPending);
-        } else if ("analog".equals(layout)) {
-            views.setImageViewBitmap(
-                R.id.widget_analog_img,
-                renderAnalogClock(primaryShape, shapeFill, handColor, tickColor, successColor, errorColor,
-                    arrivalDate, displayedExitDate)
-            );
-            views.setTextViewText(R.id.widget_analog_entry_label, "Entry");
-            views.setTextColor(R.id.widget_analog_entry_label, surfaceText);
-            views.setTextViewText(R.id.widget_analog_entry_time, entryFull);
-            views.setTextColor(R.id.widget_analog_entry_time, surfaceText);
+                );
+                tempBitmaps.add(inlineBmp);
+                views.setImageViewBitmap(R.id.widget_inline_img, inlineBmp);
+                views.setOnClickPendingIntent(R.id.widget_inline_entry_zone, entryPending);
+                views.setOnClickPendingIntent(R.id.widget_inline_exit_zone, exitPending);
+            } else if ("analog".equals(layout)) {
+                Bitmap analogBmp = renderAnalogClock(primaryShape, shapeFill, handColor, tickColor, successColor, errorColor,
+                    arrivalDate, displayedExitDate);
+                tempBitmaps.add(analogBmp);
+                views.setImageViewBitmap(R.id.widget_analog_img, analogBmp);
+                views.setTextViewText(R.id.widget_analog_entry_label, "Entry");
+                views.setTextColor(R.id.widget_analog_entry_label, surfaceText);
+                views.setTextViewText(R.id.widget_analog_entry_time, entryFull);
+                views.setTextColor(R.id.widget_analog_entry_time, surfaceText);
 
-            views.setTextViewText(R.id.widget_analog_exit_label, targetOrActualExitLabel);
-            views.setTextColor(R.id.widget_analog_exit_label, surfaceText);
-            views.setTextViewText(R.id.widget_analog_exit_time, exitFull);
-            views.setTextColor(R.id.widget_analog_exit_time, surfaceText);
+                views.setTextViewText(R.id.widget_analog_exit_label, targetOrActualExitLabel);
+                views.setTextColor(R.id.widget_analog_exit_label, surfaceText);
+                views.setTextViewText(R.id.widget_analog_exit_time, exitFull);
+                views.setTextColor(R.id.widget_analog_exit_time, surfaceText);
 
-            views.setOnClickPendingIntent(R.id.widget_analog_entry_box, entryPending);
-            views.setOnClickPendingIntent(R.id.widget_analog_exit_box, exitPending);
-        } else {
-            // Duo layout (two separate crisp expressive shapes)
-            views.setImageViewBitmap(
-                R.id.widget_entry_img,
-                renderDuoShape(primaryShape, shapeFill, shapeText, "Entry", entryClock, entryMeridiem)
-            );
-            views.setImageViewBitmap(
-                R.id.widget_exit_img,
-                renderDuoShape(secondaryShape, secondaryFill, secondaryText, duoExitLabel, exitClock, exitMeridiem)
-            );
-            views.setOnClickPendingIntent(R.id.widget_entry_box, entryPending);
-            views.setOnClickPendingIntent(R.id.widget_exit_box, exitPending);
+                views.setOnClickPendingIntent(R.id.widget_analog_entry_box, entryPending);
+                views.setOnClickPendingIntent(R.id.widget_analog_exit_box, exitPending);
+            } else {
+                // Duo layout (two separate crisp expressive shapes)
+                Bitmap entryBmp = renderDuoShape(primaryShape, shapeFill, shapeText, "Entry", entryClock, entryMeridiem);
+                Bitmap exitBmp = renderDuoShape(secondaryShape, secondaryFill, secondaryText, duoExitLabel, exitClock, exitMeridiem);
+                tempBitmaps.add(entryBmp);
+                tempBitmaps.add(exitBmp);
+                views.setImageViewBitmap(R.id.widget_entry_img, entryBmp);
+                views.setImageViewBitmap(R.id.widget_exit_img, exitBmp);
+                views.setOnClickPendingIntent(R.id.widget_entry_box, entryPending);
+                views.setOnClickPendingIntent(R.id.widget_exit_box, exitPending);
+            }
+
+            manager.updateAppWidget(widgetId, views);
+        } finally {
+            for (Bitmap bmp : tempBitmaps) {
+                if (bmp != null && !bmp.isRecycled()) {
+                    bmp.recycle();
+                }
+            }
         }
-
-        manager.updateAppWidget(widgetId, views);
     }
 
     private static Bitmap renderCardBackground(int fillColor, int strokeColor) {
@@ -545,8 +586,7 @@ public class HaziraAttendanceWidget extends AppWidgetProvider {
         AlarmManager alarmManager = (AlarmManager) context.getSystemService(Context.ALARM_SERVICE);
         if (alarmManager == null) return;
 
-        Intent intent = new Intent(context, HaziraAttendanceWidget.class);
-        intent.setAction(ACTION_MIDNIGHT_RESET);
+        Intent intent = newInternalWidgetIntent(context, ACTION_MIDNIGHT_RESET);
         PendingIntent pending = PendingIntent.getBroadcast(
             context, 1009, intent, PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE
         );
@@ -577,7 +617,7 @@ public class HaziraAttendanceWidget extends AppWidgetProvider {
         if (alarmManager == null) return;
         PendingIntent pending = PendingIntent.getBroadcast(
             context, 1010,
-            new Intent(context, HaziraAttendanceWidget.class).setAction(ACTION_ANALOG_TICK),
+            newInternalWidgetIntent(context, ACTION_ANALOG_TICK),
             PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE
         );
         long nextMin = ((System.currentTimeMillis() / 60_000L) + 1L) * 60_000L + 500L;
@@ -589,7 +629,7 @@ public class HaziraAttendanceWidget extends AppWidgetProvider {
         if (alarmManager == null) return;
         PendingIntent pending = PendingIntent.getBroadcast(
             context, 1010,
-            new Intent(context, HaziraAttendanceWidget.class).setAction(ACTION_ANALOG_TICK),
+            newInternalWidgetIntent(context, ACTION_ANALOG_TICK),
             PendingIntent.FLAG_NO_CREATE | PendingIntent.FLAG_IMMUTABLE
         );
         if (pending != null) alarmManager.cancel(pending);

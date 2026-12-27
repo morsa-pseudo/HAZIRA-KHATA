@@ -71,17 +71,40 @@ export function HomeView({
 }: HomeViewProps) {
   const [now, setNow] = useState(() => new Date());
 
-  // Tick every second + refresh immediately when returning from background/other apps
+  // Battery-friendly minute-aligned tick (UI displays HH:mm, no seconds); paused when hidden
   useEffect(() => {
-    const syncNow = () => setNow(new Date());
-    const id = window.setInterval(syncNow, 1000);
-    const onVisibility = () => {
-      if (document.visibilityState === 'visible') syncNow();
+    let timerId: number | null = null;
+    const clearScheduled = () => {
+      if (timerId !== null) {
+        window.clearTimeout(timerId);
+        timerId = null;
+      }
     };
+    const scheduleNextMinute = () => {
+      clearScheduled();
+      if (document.visibilityState !== 'visible') return;
+      const msUntilNextMinute = 60_000 - (Date.now() % 60_000) + 50;
+      timerId = window.setTimeout(() => {
+        setNow(new Date());
+        scheduleNextMinute();
+      }, msUntilNextMinute);
+    };
+    const syncNow = () => {
+      setNow(new Date());
+      scheduleNextMinute();
+    };
+    const onVisibility = () => {
+      if (document.visibilityState === 'visible') {
+        syncNow();
+      } else {
+        clearScheduled();
+      }
+    };
+    scheduleNextMinute();
     document.addEventListener('visibilitychange', onVisibility);
     window.addEventListener('focus', syncNow);
     return () => {
-      window.clearInterval(id);
+      clearScheduled();
       document.removeEventListener('visibilitychange', onVisibility);
       window.removeEventListener('focus', syncNow);
     };

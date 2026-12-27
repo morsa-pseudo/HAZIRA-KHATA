@@ -43,9 +43,35 @@ jobs:
         run: npm install --legacy-peer-deps
 
       - name: Build web bundle
+        env:
+          VITE_APP_VERSION: v1.0.${{ github.run_number }}
+          VITE_GITHUB_REPO: ${{ github.repository }}
         run: npm run build
 
+      - name: Prepare optional release signing keystore
+        id: signing
+        env:
+          ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+        run: |
+          if [ -n "$ANDROID_KEYSTORE_BASE64" ] && [ -n "$ANDROID_KEYSTORE_PASSWORD" ] && [ -n "$ANDROID_KEY_ALIAS" ] && [ -n "$ANDROID_KEY_PASSWORD" ]; then
+            KEYSTORE_PATH="${RUNNER_TEMP}/hazira-release.jks"
+            printf '%s' "$ANDROID_KEYSTORE_BASE64" | base64 --decode > "$KEYSTORE_PATH"
+            echo "ANDROID_KEYSTORE_PATH=${KEYSTORE_PATH}" >> "$GITHUB_ENV"
+            echo "use_release=true" >> "$GITHUB_OUTPUT"
+            echo "Configured persistent release signing keystore."
+          else
+            echo "use_release=false" >> "$GITHUB_OUTPUT"
+            echo "No release signing secrets found; building debug APK."
+          fi
+
       - name: Generate Android project with Capacitor
+        env:
+          APP_VERSION_CODE: ${{ github.run_number }}
+          APP_VERSION_NAME: 1.0.${{ github.run_number }}
+          APP_GITHUB_REPO: ${{ github.repository }}
         run: |
           npm install --no-save --legacy-peer-deps @capacitor/core@7 @capacitor/cli@7 @capacitor/android@7
           if [ ! -d "android" ]; then
@@ -91,13 +117,22 @@ jobs:
           }
           EOF
 
-      - name: Build debug APK
+      - name: Build APK
         working-directory: android
+        env:
+          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
         run: |
           chmod +x gradlew
+          if [ "${{ steps.signing.outputs.use_release }}" = "true" ]; then
+            TASK="assembleRelease"
+          else
+            TASK="assembleDebug"
+          fi
           for attempt in 1 2 3; do
-            echo "Gradle assembleDebug attempt ${attempt}/3..."
-            if ./gradlew assembleDebug --no-daemon; then
+            echo "Gradle ${TASK} attempt ${attempt}/3..."
+            if ./gradlew "${TASK}" --no-daemon; then
               exit 0
             fi
             if [ "${attempt}" -lt 3 ]; then
@@ -113,7 +148,11 @@ jobs:
           VERSION="v1.0.${{ github.run_number }}"
           APK_NAME="hazira-khata-${VERSION}.apk"
           mkdir -p release
-          cp android/app/build/outputs/apk/debug/app-debug.apk "release/${APK_NAME}"
+          if [ -f "android/app/build/outputs/apk/release/app-release.apk" ]; then
+            cp android/app/build/outputs/apk/release/app-release.apk "release/${APK_NAME}"
+          else
+            cp android/app/build/outputs/apk/debug/app-debug.apk "release/${APK_NAME}"
+          fi
           echo "version=${VERSION}" >> "$GITHUB_OUTPUT"
           echo "apk_path=release/${APK_NAME}" >> "$GITHUB_OUTPUT"
 

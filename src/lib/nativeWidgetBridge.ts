@@ -44,6 +44,25 @@ interface NativeWidgetPlugin {
   consumePendingRoute?(): Promise<{ tab: string; configuringWidget?: boolean }>;
   confirmWidgetConfigure?(): Promise<{ finished: boolean }>;
   setSystemBarsAppearance?(payload: { isDark: boolean }): Promise<void>;
+  getAppInfo?(): Promise<NativeAppInfo>;
+  installApkUpdate?(payload: { downloadUrl: string; version?: string }): Promise<{ status: string }>;
+  retryInstallUpdate?(): Promise<{ status: string }>;
+  addListener?(
+    eventName: 'updateProgress',
+    listenerFunc: (event: UpdateProgressEvent) => void
+  ): Promise<{ remove: () => Promise<void> | void }> | { remove: () => Promise<void> | void };
+}
+
+export interface NativeAppInfo {
+  versionName: string;
+  versionCode: number;
+  packageName: string;
+  githubRepo: string;
+}
+
+export interface UpdateProgressEvent {
+  status: 'downloading' | 'ready' | 'permission_required' | 'installing' | 'error';
+  percent: number;
 }
 
 function getPlugin(): NativeWidgetPlugin | null {
@@ -197,4 +216,61 @@ export async function setNativeSystemBarStyle(isDark: boolean): Promise<void> {
   } catch {
     // Ignore bridge errors silently on unsupported hosts
   }
+}
+
+export async function getNativeAppInfo(): Promise<NativeAppInfo | null> {
+  const plugin = getPlugin();
+  if (!plugin || typeof plugin.getAppInfo !== 'function') return null;
+  try {
+    const info = await plugin.getAppInfo();
+    return {
+      versionName: typeof info?.versionName === 'string' ? info.versionName : '',
+      versionCode: typeof info?.versionCode === 'number' ? info.versionCode : 0,
+      packageName: typeof info?.packageName === 'string' ? info.packageName : '',
+      githubRepo: typeof info?.githubRepo === 'string' ? info.githubRepo : '',
+    };
+  } catch {
+    return null;
+  }
+}
+
+export async function addUpdateProgressListener(
+  callback: (event: UpdateProgressEvent) => void
+): Promise<(() => void) | null> {
+  const plugin = getPlugin();
+  if (!plugin || typeof plugin.addListener !== 'function') return null;
+  try {
+    const handle = await plugin.addListener('updateProgress', callback);
+    if (handle && typeof handle.remove === 'function') {
+      return () => {
+        try {
+          handle.remove();
+        } catch {
+          // Ignore cleanup errors
+        }
+      };
+    }
+    return null;
+  } catch {
+    return null;
+  }
+}
+
+export async function installNativeApkUpdate(
+  downloadUrl: string,
+  version?: string
+): Promise<{ status: string }> {
+  const plugin = getPlugin();
+  if (!plugin || typeof plugin.installApkUpdate !== 'function') {
+    throw new Error('In-app APK updates require the Android app build.');
+  }
+  return plugin.installApkUpdate({ downloadUrl, version });
+}
+
+export async function retryNativeApkInstall(): Promise<{ status: string }> {
+  const plugin = getPlugin();
+  if (!plugin || typeof plugin.retryInstallUpdate !== 'function') {
+    throw new Error('In-app APK installer is not available on this device.');
+  }
+  return plugin.retryInstallUpdate();
 }

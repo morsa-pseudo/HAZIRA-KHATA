@@ -1,7 +1,8 @@
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Check, Copy, ExternalLink, FileSpreadsheet, Info } from 'lucide-react';
 import type { AttendanceRecord } from '../types/attendance';
 import { evaluateRecord, formatDuration, formatTimeDisplay } from '../lib/attendanceMath';
+import { getSafeExternalUrl } from '../lib/urlSafety';
 
 interface SheetGuideViewProps {
   records: AttendanceRecord[];
@@ -66,14 +67,43 @@ export function SheetGuideView({
   onUpdateSheetUrl,
 }: SheetGuideViewProps) {
   const [urlDraft, setUrlDraft] = useState(googleSheetUrl);
+  const [urlError, setUrlError] = useState('');
   const [savedToast, setSavedToast] = useState(false);
   const [copiedFormula, setCopiedFormula] = useState(false);
+  const savedTimerRef = useRef<number | null>(null);
+  const copiedTimerRef = useRef<number | null>(null);
+
+  useEffect(() => {
+    return () => {
+      if (savedTimerRef.current !== null) window.clearTimeout(savedTimerRef.current);
+      if (copiedTimerRef.current !== null) window.clearTimeout(copiedTimerRef.current);
+    };
+  }, []);
+
+  const safeSheetUrl = getSafeExternalUrl(googleSheetUrl, false);
 
   const handleSaveUrl = (e: React.FormEvent) => {
     e.preventDefault();
-    onUpdateSheetUrl(urlDraft.trim());
+    const trimmed = urlDraft.trim();
+    if (!trimmed) {
+      setUrlError('');
+      onUpdateSheetUrl('');
+      setSavedToast(true);
+      if (savedTimerRef.current !== null) window.clearTimeout(savedTimerRef.current);
+      savedTimerRef.current = window.setTimeout(() => setSavedToast(false), 2000);
+      return;
+    }
+    const safe = getSafeExternalUrl(trimmed, false);
+    if (!safe) {
+      setUrlError('Please enter a valid https:// Google Sheet link.');
+      return;
+    }
+    setUrlError('');
+    setUrlDraft(safe);
+    onUpdateSheetUrl(safe);
     setSavedToast(true);
-    window.setTimeout(() => setSavedToast(false), 2000);
+    if (savedTimerRef.current !== null) window.clearTimeout(savedTimerRef.current);
+    savedTimerRef.current = window.setTimeout(() => setSavedToast(false), 2000);
   };
 
   const formulaText =
@@ -83,7 +113,8 @@ export function SheetGuideView({
     try {
       await navigator.clipboard.writeText(formulaText);
       setCopiedFormula(true);
-      window.setTimeout(() => setCopiedFormula(false), 2000);
+      if (copiedTimerRef.current !== null) window.clearTimeout(copiedTimerRef.current);
+      copiedTimerRef.current = window.setTimeout(() => setCopiedFormula(false), 2000);
     } catch {
       // Clipboard blocked in restricted iframe
     }
@@ -121,7 +152,10 @@ export function SheetGuideView({
             <input
               type="url"
               value={urlDraft}
-              onChange={(e) => setUrlDraft(e.target.value)}
+              onChange={(e) => {
+                setUrlDraft(e.target.value);
+                if (urlError) setUrlError('');
+              }}
               placeholder="https://docs.google.com/spreadsheets/d/..."
               className="flex-1 min-h-[48px] px-4 rounded-2xl bg-md-surface-container border border-md-outline-variant text-sm text-md-on-surface placeholder:text-md-on-surface-variant/60"
             />
@@ -132,9 +166,9 @@ export function SheetGuideView({
               {savedToast ? <Check className="w-4 h-4" /> : null}
               <span>{savedToast ? 'Saved' : 'Save Link'}</span>
             </button>
-            {googleSheetUrl && (
+            {safeSheetUrl && (
               <a
-                href={googleSheetUrl}
+                href={safeSheetUrl}
                 target="_blank"
                 rel="noopener noreferrer"
                 className="min-h-[48px] px-5 rounded-full bg-md-secondary-container text-md-on-secondary-container text-sm font-medium inline-flex items-center justify-center gap-1.5 whitespace-nowrap shrink-0"
@@ -144,6 +178,7 @@ export function SheetGuideView({
               </a>
             )}
           </div>
+          {urlError && <p className="mt-2 text-xs text-md-error">{urlError}</p>}
         </form>
       </section>
 

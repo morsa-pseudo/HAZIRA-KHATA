@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { memo, useEffect, useState } from 'react';
 import { SlidersHorizontal } from 'lucide-react';
 import type { EvaluatedAttendance, WidgetConfig } from '../types/attendance';
 import {
@@ -62,28 +62,67 @@ function getToneColors(config: WidgetConfig) {
   };
 }
 
-export function ShapeClockWidget({
+export const ShapeClockWidget = memo(function ShapeClockWidget({
   config,
   evaluatedToday,
   onOpenWidgetSettings,
   compact = false,
 }: ShapeClockWidgetProps) {
   const [now, setNow] = useState(() => new Date());
+  const isAnalog = config.layout === 'analog';
 
   useEffect(() => {
-    const tick = () => setNow(new Date());
-    const id = window.setInterval(tick, 1000);
+    let intervalId: number | null = null;
+    let timeoutId: number | null = null;
+
+    const clearTimers = () => {
+      if (intervalId !== null) {
+        window.clearInterval(intervalId);
+        intervalId = null;
+      }
+      if (timeoutId !== null) {
+        window.clearTimeout(timeoutId);
+        timeoutId = null;
+      }
+    };
+
+    const scheduleTimers = () => {
+      clearTimers();
+      if (document.visibilityState !== 'visible') return;
+      if (isAnalog) {
+        // Only tick every second when the analog second hand is actively visible
+        intervalId = window.setInterval(() => setNow(new Date()), 1000);
+      } else {
+        // Digital/duo/stacked/inline layouts only need date rollover updates
+        const msUntilNextMinute = 60_000 - (Date.now() % 60_000) + 100;
+        timeoutId = window.setTimeout(() => {
+          setNow(new Date());
+          scheduleTimers();
+        }, msUntilNextMinute);
+      }
+    };
+
+    const syncNow = () => {
+      setNow(new Date());
+      scheduleTimers();
+    };
     const onVisible = () => {
-      if (document.visibilityState === 'visible') tick();
+      if (document.visibilityState === 'visible') {
+        syncNow();
+      } else {
+        clearTimers();
+      }
     };
+
+    scheduleTimers();
     document.addEventListener('visibilitychange', onVisible);
-    window.addEventListener('focus', tick);
+    window.addEventListener('focus', syncNow);
     return () => {
-      window.clearInterval(id);
+      clearTimers();
       document.removeEventListener('visibilitychange', onVisible);
-      window.removeEventListener('focus', tick);
+      window.removeEventListener('focus', syncNow);
     };
-  }, []);
+  }, [isAnalog]);
 
   const tones = getToneColors(config);
   const arrivalDate = evaluatedToday?.record.arrivalTime
@@ -413,4 +452,4 @@ export function ShapeClockWidget({
 
     </div>
   );
-}
+});

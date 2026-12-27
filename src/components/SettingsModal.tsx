@@ -1,11 +1,17 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import {
+  AlertCircle,
   Bell,
   Check,
+  CheckCircle2,
+  Download,
+  ExternalLink,
   LayoutGrid,
   Monitor,
   Moon,
   Palette,
+  RefreshCw,
+  ShieldAlert,
   Sun,
   UserRound,
   X,
@@ -28,8 +34,29 @@ import { PALETTE_OPTIONS } from '../lib/themes';
 import { EXPRESSIVE_SHAPES, getShapePath } from './ExpressiveShapes';
 import { ShapeClockWidget } from './ShapeClockWidget';
 import { AutoProfileField } from './AutoProfileField';
+import {
+  compareVersions,
+  fetchLatestGithubRelease,
+  formatApkSize,
+  formatReleaseDate,
+  getBuildEnvRepo,
+  getBuildEnvVersion,
+  loadSavedUpdateRepo,
+  normalizeGithubRepo,
+  saveUpdateRepo,
+  type GithubReleaseInfo,
+} from '../lib/appUpdater';
+import { isTrustedGithubHttpsUrl } from '../lib/urlSafety';
+import {
+  addUpdateProgressListener,
+  getNativeAppInfo,
+  installNativeApkUpdate,
+  isNativeAndroidApp,
+  retryNativeApkInstall,
+  type NativeAppInfo,
+} from '../lib/nativeWidgetBridge';
 
-export type SettingsTabId = 'profile' | 'themes' | 'notifications' | 'widget';
+export type SettingsTabId = 'profile' | 'themes' | 'notifications' | 'widget' | 'updates';
 
 interface SettingsModalProps {
   open: boolean;
@@ -62,6 +89,15 @@ export function SettingsModal({
   const [draftStaffId, setDraftStaffId] = useState<string>(profile?.staffId ?? '');
   const [profileError, setProfileError] = useState<string>('');
   const [profileSaved, setProfileSaved] = useState<boolean>(false);
+  const profileSavedTimerRef = useRef<number | null>(null);
+
+  useEffect(() => {
+    return () => {
+      if (profileSavedTimerRef.current !== null) {
+        window.clearTimeout(profileSavedTimerRef.current);
+      }
+    };
+  }, []);
 
   useEffect(() => {
     if (open) {
@@ -125,7 +161,10 @@ export function SettingsModal({
     onSaveProfile({ name: trimmedName, staffId: trimmedId });
     setProfileError('');
     setProfileSaved(true);
-    window.setTimeout(() => setProfileSaved(false), 2000);
+    if (profileSavedTimerRef.current !== null) {
+      window.clearTimeout(profileSavedTimerRef.current);
+    }
+    profileSavedTimerRef.current = window.setTimeout(() => setProfileSaved(false), 2000);
   };
 
   const tabs: Array<{ id: SettingsTabId; label: string; icon: typeof Palette }> = [
@@ -133,6 +172,7 @@ export function SettingsModal({
     { id: 'themes', label: 'Themes & Colors', icon: Palette },
     { id: 'notifications', label: 'Notification', icon: Bell },
     { id: 'widget', label: 'Widget settings', icon: LayoutGrid },
+    { id: 'updates', label: 'App update', icon: Download },
   ];
 
   const widgetLayouts: Array<{ id: WidgetLayoutMode; label: string; desc: string }> = [
@@ -666,6 +706,9 @@ export function SettingsModal({
               </div>
             </form>
           )}
+
+          {/* TAB 5: APP UPDATE */}
+          {activeTab === 'updates' && <AppUpdatePanel />}
         </div>
       </div>
     </div>
@@ -741,5 +784,360 @@ function SwitchToggle({
         }`}
       />
     </button>
+  );
+}
+
+type UpdatePhase =
+  | 'idle'
+  | 'checking'
+  | 'up_to_date'
+  | 'available'
+  | 'downloading'
+  | 'permission_required'
+  | 'installing'
+  | 'error';
+
+function AppUpdatePanel() {
+  const isNative = isNativeAndroidApp();
+  const [nativeInfo, setNativeInfo] = useState<NativeAppInfo | null>(null);
+  const [repoInput, setRepoInput] = useState<string>(
+    () => loadSavedUpdateRepo() || getBuildEnvRepo()
+  );
+  const [phase, setPhase] = useState<UpdatePhase>('idle');
+  const [release, setRelease] = useState<GithubReleaseInfo | null>(null);
+  const [errorMsg, setErrorMsg] = useState<string>('');
+  const [progress, setProgress] = useState<number>(0);
+
+  useEffect(() => {
+    let active = true;
+    getNativeAppInfo().then((info) => {
+      if (!active || !info) return;
+      setNativeInfo(info);
+      setRepoInput((prev) => {
+        if (prev.trim()) return prev;
+        return info.githubRepo || getBuildEnvRepo();
+      });
+    });
+    return () => {
+      active = false;
+    };
+  }, []);
+
+  useEffect(() => {
+    let cleanup: (() => void) | null = null;
+    let mounted = true;
+    addUpdateProgressListener((event) => {
+      if (!mounted) return;
+      if (event.status === 'downloading') {
+        setPhase('downloading');
+        setProgress(Math.max(0, Math.min(100, event.percent)));
+      } else if (event.status === 'ready') {
+        setProgress(100);
+      } else if (event.status === 'permission_required') {
+        setProgress(100);
+        setPhase('permission_required');
+      } else if (event.status === 'installing') {
+        setProgress(100);
+        setPhase('installing');
+      } else if (event.status === 'error') {
+        setPhase('error');
+      }
+    }).then((fn) => {
+      if (mounted) {
+        cleanup = fn;
+      } else if (fn) {
+        fn();
+      }
+    });
+    return () => {
+      mounted = false;
+      if (cleanup) cleanup();
+    };
+  }, []);
+
+  const currentVersionRaw = nativeInfo?.versionName || getBuildEnvVersion();
+  const currentVersionDisplay = currentVersionRaw
+    ? currentVersionRaw.startsWith('v')
+      ? currentVersionRaw
+      : `v${currentVersionRaw}`
+    : isNative
+      ? 'Installed'
+      : 'Web Preview';
+
+  const handleRepoChange = (value: string) => {
+    setRepoInput(value);
+    saveUpdateRepo(value);
+    if (phase === 'error') {
+      setErrorMsg('');
+      setPhase('idle');
+    }
+  };
+
+  const handleCheckForUpdates = async () => {
+    const normalized = normalizeGithubRepo(repoInput);
+    if (!normalized) {
+      setErrorMsg('Enter your GitHub repository below (for example: username/hazira-khata).');
+      setPhase('error');
+      return;
+    }
+    if (normalized !== repoInput.trim()) {
+      setRepoInput(normalized);
+      saveUpdateRepo(normalized);
+    }
+
+    setPhase('checking');
+    setErrorMsg('');
+    setProgress(0);
+    try {
+      const latest = await fetchLatestGithubRelease(normalized);
+      setRelease(latest);
+      if (currentVersionRaw && compareVersions(currentVersionRaw, latest.tagName) >= 0) {
+        setPhase('up_to_date');
+      } else {
+        setPhase('available');
+      }
+    } catch (err) {
+      setErrorMsg(
+        err instanceof Error ? err.message : 'Unable to check for updates right now.'
+      );
+      setPhase('error');
+    }
+  };
+
+  const handleInstallUpdate = async () => {
+    if (!release?.apkUrl) return;
+    setErrorMsg('');
+    setProgress(0);
+    setPhase('downloading');
+    try {
+      const result = await installNativeApkUpdate(release.apkUrl, release.tagName);
+      if (result.status === 'permission_required') {
+        setPhase('permission_required');
+      } else if (result.status === 'installing') {
+        setPhase('installing');
+      }
+    } catch (err) {
+      setErrorMsg(err instanceof Error ? err.message : 'Failed to install the update APK.');
+      setPhase('error');
+    }
+  };
+
+  const handleRetryInstall = async () => {
+    setErrorMsg('');
+    try {
+      const result = await retryNativeApkInstall();
+      if (result.status === 'permission_required') {
+        setPhase('permission_required');
+      } else if (result.status === 'installing') {
+        setPhase('installing');
+      }
+    } catch (err) {
+      setErrorMsg(err instanceof Error ? err.message : 'Could not open the package installer.');
+      setPhase('error');
+    }
+  };
+
+  const busy = phase === 'checking' || phase === 'downloading';
+
+  return (
+    <div className="space-y-4">
+      {/* Main App update card with Check for updates button beside it */}
+      <div className="bg-md-surface-container-low rounded-[24px] p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+        <div className="min-w-0">
+          <h3 className="font-display font-semibold text-base text-md-on-surface">
+            App update
+          </h3>
+          <p className="text-xs text-md-on-surface-variant mt-0.5">
+            Current version:{' '}
+            <span className="font-medium text-md-on-surface">{currentVersionDisplay}</span>
+            {nativeInfo?.versionCode ? ` (build ${nativeInfo.versionCode})` : ''}
+          </p>
+        </div>
+        <button
+          type="button"
+          onClick={handleCheckForUpdates}
+          disabled={busy}
+          className="min-h-[44px] px-5 rounded-full bg-md-primary text-md-on-primary text-sm font-semibold inline-flex items-center justify-center gap-2 whitespace-nowrap shrink-0 m3-press hover:brightness-95 disabled:opacity-60 disabled:cursor-not-allowed cursor-pointer"
+        >
+          <RefreshCw className={`w-4 h-4 shrink-0 ${phase === 'checking' ? 'animate-spin' : ''}`} />
+          <span>{phase === 'checking' ? 'Checking...' : 'Check for updates'}</span>
+        </button>
+      </div>
+
+      {/* Status & Release Result Card */}
+      {phase === 'up_to_date' && release && (
+        <div className="bg-md-surface-container-low rounded-[24px] p-5 flex items-start gap-3.5 border border-md-outline-variant/40">
+          <CheckCircle2 className="w-5 h-5 text-md-success shrink-0 mt-0.5" />
+          <div className="min-w-0">
+            <div className="text-sm font-semibold text-md-on-surface">
+              You are on the latest version
+            </div>
+            <p className="text-xs text-md-on-surface-variant mt-0.5">
+              {release.tagName}
+              {release.publishedAt ? ` · Released ${formatReleaseDate(release.publishedAt)}` : ''}
+            </p>
+          </div>
+        </div>
+      )}
+
+      {(phase === 'available' ||
+        phase === 'downloading' ||
+        phase === 'permission_required' ||
+        phase === 'installing') &&
+        release && (
+          <div className="bg-md-surface-container rounded-[24px] p-5 space-y-4 border border-md-primary/40">
+            <div className="flex items-start justify-between gap-3">
+              <div className="min-w-0">
+                <div className="font-display font-semibold text-base text-md-on-surface">
+                  Update available: {release.tagName}
+                </div>
+                <p className="text-xs text-md-on-surface-variant mt-0.5">
+                  {[
+                    release.publishedAt ? `Released ${formatReleaseDate(release.publishedAt)}` : '',
+                    release.apkSizeBytes ? formatApkSize(release.apkSizeBytes) : '',
+                  ]
+                    .filter(Boolean)
+                    .join(' · ') || release.name}
+                </p>
+              </div>
+              {isTrustedGithubHttpsUrl(release.htmlUrl) && (
+                <a
+                  href={release.htmlUrl}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  aria-label="View release on GitHub"
+                  className="w-9 h-9 rounded-full hover:bg-md-surface-container-high flex items-center justify-center text-md-on-surface-variant shrink-0"
+                >
+                  <ExternalLink className="w-4 h-4" />
+                </a>
+              )}
+            </div>
+
+            {release.body && (
+              <p className="text-xs text-md-on-surface-variant whitespace-pre-line line-clamp-4 leading-relaxed bg-md-surface-container-low rounded-2xl p-3.5">
+                {release.body}
+              </p>
+            )}
+
+            {phase === 'downloading' && (
+              <div className="space-y-2">
+                <div className="flex items-center justify-between text-xs font-medium text-md-on-surface">
+                  <span>Downloading update...</span>
+                  <span>{progress}%</span>
+                </div>
+                <div className="w-full h-2.5 rounded-full bg-md-surface-container-highest overflow-hidden">
+                  <div
+                    className="h-full rounded-full bg-md-primary transition-all duration-200"
+                    style={{ width: `${Math.max(progress, 4)}%` }}
+                  />
+                </div>
+              </div>
+            )}
+
+            {phase === 'permission_required' && (
+              <div className="bg-md-surface-container-low rounded-2xl p-4 flex items-start gap-3">
+                <ShieldAlert className="w-5 h-5 text-md-warning shrink-0 mt-0.5" />
+                <div className="space-y-2.5 min-w-0">
+                  <p className="text-xs text-md-on-surface leading-relaxed">
+                    Allow <strong>Install unknown apps</strong> for HAZIRA KHATA in Android
+                    settings, then return and tap <strong>Retry Install</strong>. The update is
+                    already downloaded.
+                  </p>
+                  <button
+                    type="button"
+                    onClick={handleRetryInstall}
+                    className="min-h-[40px] px-5 rounded-full bg-md-primary text-md-on-primary text-xs font-semibold m3-press cursor-pointer"
+                  >
+                    Retry Install
+                  </button>
+                </div>
+              </div>
+            )}
+
+            {phase === 'installing' && (
+              <div className="bg-md-surface-container-low rounded-2xl p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                <p className="text-xs text-md-on-surface leading-relaxed">
+                  Android installer opened. Tap <strong>Update</strong> to install in place while
+                  keeping your records.
+                </p>
+                <button
+                  type="button"
+                  onClick={handleRetryInstall}
+                  className="min-h-[40px] px-4 rounded-full bg-md-secondary-container text-md-on-secondary-container text-xs font-semibold whitespace-nowrap shrink-0 m3-press cursor-pointer"
+                >
+                  Open Again
+                </button>
+              </div>
+            )}
+
+            {phase === 'available' && (
+              <div className="flex flex-wrap items-center gap-3">
+                {isNative && release.apkUrl && isTrustedGithubHttpsUrl(release.apkUrl) ? (
+                  <button
+                    type="button"
+                    onClick={handleInstallUpdate}
+                    className="min-h-[44px] px-6 rounded-full bg-md-primary text-md-on-primary text-sm font-semibold inline-flex items-center justify-center gap-2 m3-press hover:brightness-95 cursor-pointer"
+                  >
+                    <Download className="w-4 h-4" />
+                    <span>Download &amp; Update</span>
+                  </button>
+                ) : release.apkUrl && isTrustedGithubHttpsUrl(release.apkUrl) ? (
+                  <a
+                    href={release.apkUrl}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="min-h-[44px] px-6 rounded-full bg-md-primary text-md-on-primary text-sm font-semibold inline-flex items-center justify-center gap-2 m3-press hover:brightness-95"
+                  >
+                    <Download className="w-4 h-4" />
+                    <span>Download APK</span>
+                  </a>
+                ) : isTrustedGithubHttpsUrl(release.htmlUrl) ? (
+                  <a
+                    href={release.htmlUrl}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="min-h-[44px] px-6 rounded-full bg-md-primary text-md-on-primary text-sm font-semibold inline-flex items-center justify-center gap-2 m3-press hover:brightness-95"
+                  >
+                    <ExternalLink className="w-4 h-4" />
+                    <span>Open Release</span>
+                  </a>
+                ) : null}
+              </div>
+            )}
+          </div>
+        )}
+
+      {phase === 'error' && errorMsg && (
+        <div className="bg-md-error-container/60 text-md-on-error-container rounded-[24px] p-4 flex items-start gap-3">
+          <AlertCircle className="w-5 h-5 shrink-0 mt-0.5" />
+          <p className="text-xs leading-relaxed">{errorMsg}</p>
+        </div>
+      )}
+
+      {/* GitHub Repository source setting */}
+      <div className="bg-md-surface-container-low rounded-[24px] p-5 space-y-2.5">
+        <label className="block">
+          <span className="text-sm font-medium text-md-on-surface">GitHub Repository</span>
+          <span className="block text-xs text-md-on-surface-variant mt-0.5 mb-2.5">
+            Automatically filled by your release build, or paste your repo manually
+          </span>
+          <input
+            type="text"
+            value={repoInput}
+            onChange={(e) => handleRepoChange(e.target.value)}
+            placeholder="username/hazira-khata"
+            autoCapitalize="none"
+            autoCorrect="off"
+            spellCheck={false}
+            className="w-full min-h-[44px] px-4 rounded-2xl bg-md-surface-container text-sm text-md-on-surface border border-md-outline-variant/60 focus:outline-none focus:border-md-primary"
+          />
+        </label>
+        <p className="text-xs text-md-on-surface-variant leading-relaxed">
+          {isNative
+            ? 'New releases download and open directly in the Android updater so you can update without uninstalling. Your saved attendance records stay on your device.'
+            : 'In the Android APK, tapping Download & Update installs releases directly over the existing app without uninstalling.'}
+        </p>
+      </div>
+    </div>
   );
 }

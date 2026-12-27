@@ -5,8 +5,10 @@ Capacitor bridge plugin, official clean Clock Check adaptive launcher icon,
 and seamless edge-to-edge Android status bar blending into the generated Capacitor project.
 """
 from pathlib import Path
+import os
 import re
 import shutil
+from xml.sax.saxutils import escape as xml_escape
 
 ROOT = Path(".")
 NATIVE_SRC = ROOT / "android-native"
@@ -344,6 +346,84 @@ def write_edge_to_edge_styles() -> None:
     (styles_v28_dir / "styles.xml").write_text(edge_styles_xml, encoding="utf-8")
 
 
+def write_update_provider_paths() -> None:
+    xml_dir = RES_DIR / "xml"
+    xml_dir.mkdir(parents=True, exist_ok=True)
+    paths_xml = """<?xml version="1.0" encoding="utf-8"?>
+<paths>
+    <cache-path name="updates" path="updates/" />
+</paths>
+"""
+    (xml_dir / "hazira_update_paths.xml").write_text(paths_xml, encoding="utf-8")
+
+
+def upsert_string_resource(strings_path: Path, name: str, value: str) -> None:
+    if not strings_path.exists():
+        return
+    escaped = xml_escape(value)
+    content = strings_path.read_text(encoding="utf-8")
+    pattern = re.compile(rf'(<string\s+name="{re.escape(name)}"[^>]*>)(.*?)(</string>)', re.DOTALL)
+    if pattern.search(content):
+        updated = pattern.sub(lambda m: f"{m.group(1)}{escaped}{m.group(3)}", content, count=1)
+    else:
+        updated = content.replace(
+            "</resources>",
+            f'    <string name="{name}">{escaped}</string>\n</resources>',
+        )
+    strings_path.write_text(updated, encoding="utf-8")
+
+
+def patch_app_build_gradle() -> None:
+    gradle_path = ROOT / "android" / "app" / "build.gradle"
+    if not gradle_path.exists():
+        return
+    text = gradle_path.read_text(encoding="utf-8")
+
+    version_code_raw = os.environ.get("APP_VERSION_CODE", "").strip()
+    if version_code_raw.isdigit() and int(version_code_raw) > 0:
+        text = re.sub(
+            r"(\bversionCode\s+)\d+",
+            rf"\g<1>{int(version_code_raw)}",
+            text,
+            count=1,
+        )
+
+    version_name = os.environ.get("APP_VERSION_NAME", "").strip()
+    if version_name:
+        safe_name = version_name.replace('"', "")
+        text = re.sub(
+            r'(\bversionName\s+)"[^"]*"',
+            rf'\g<1>"{safe_name}"',
+            text,
+            count=1,
+        )
+
+    # Wire optional persistent release signing when CI supplies keystore env vars
+    if os.environ.get("ANDROID_KEYSTORE_PATH", "").strip():
+        if "haziraRelease" not in text:
+            signing_block = """    signingConfigs {
+        haziraRelease {
+            storeFile file(System.getenv("ANDROID_KEYSTORE_PATH"))
+            storePassword System.getenv("ANDROID_KEYSTORE_PASSWORD")
+            keyAlias System.getenv("ANDROID_KEY_ALIAS")
+            keyPassword System.getenv("ANDROID_KEY_PASSWORD")
+        }
+    }
+
+    buildTypes {"""
+            text = re.sub(r"\bbuildTypes\s*\{", signing_block, text, count=1)
+
+        if "signingConfig signingConfigs.haziraRelease" not in text:
+            text = re.sub(
+                r"(\brelease\s*\{)",
+                r"\1\n            signingConfig signingConfigs.haziraRelease",
+                text,
+                count=1,
+            )
+
+    gradle_path.write_text(text, encoding="utf-8")
+
+
 def main() -> None:
     JAVA_PKG_DIR.mkdir(parents=True, exist_ok=True)
     for java_name in (
@@ -362,6 +442,7 @@ def main() -> None:
 
     install_official_app_icon()
     write_edge_to_edge_styles()
+    write_update_provider_paths()
 
     # MainActivity: true seamless edge-to-edge blending behind status & nav bars,
     # forwarding exact status/cutout insets into CSS variables (--native-safe-top/bottom),
@@ -470,16 +551,19 @@ public class MainActivity extends BridgeActivity {
 """
     (JAVA_PKG_DIR / "MainActivity.java").write_text(main_activity, encoding="utf-8")
 
-    # Add widget description string
+    # Add widget description and GitHub repo strings
     strings_path = RES_DIR / "values" / "strings.xml"
     if strings_path.exists():
-        strings_xml = strings_path.read_text(encoding="utf-8")
-        if "hazira_widget_description" not in strings_xml:
-            strings_xml = strings_xml.replace(
-                "</resources>",
-                '    <string name="hazira_widget_description">Customizable Shape Clock Entry &amp; Exit widget with daily midnight reset.</string>\n</resources>',
-            )
-            strings_path.write_text(strings_xml, encoding="utf-8")
+        upsert_string_resource(
+            strings_path,
+            "hazira_widget_description",
+            "Customizable Shape Clock Entry & Exit widget with daily midnight reset.",
+        )
+        upsert_string_resource(
+            strings_path,
+            "hazira_github_repo",
+            os.environ.get("APP_GITHUB_REPO", "").strip(),
+        )
 
     # Register AppWidget receiver and APPWIDGET_CONFIGURE filter inside AndroidManifest.xml
     manifest_path = ANDROID_MAIN / "AndroidManifest.xml"
@@ -501,10 +585,6 @@ public class MainActivity extends BridgeActivity {
             android:label="@string/app_name">
             <intent-filter>
                 <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
-                <action android:name="com.hazirakhata.app.ACTION_RECORD_ENTRY" />
-                <action android:name="com.hazirakhata.app.ACTION_RECORD_EXIT" />
-                <action android:name="com.hazirakhata.app.ACTION_MIDNIGHT_RESET" />
-                <action android:name="com.hazirakhata.app.ACTION_ANALOG_TICK" />
             </intent-filter>
             <meta-data
                 android:name="android.appwidget.provider"
@@ -513,9 +593,35 @@ public class MainActivity extends BridgeActivity {
     </application>"""
         manifest_xml = manifest_xml.replace("</application>", receiver_block)
 
-    manifest_path.write_text(manifest_xml, encoding="utf-8")
+    for perm_name in (
+        "android.permission.INTERNET",
+        "android.permission.REQUEST_INSTALL_PACKAGES",
+    ):
+        if perm_name not in manifest_xml:
+            manifest_xml = manifest_xml.replace(
+                "<application",
+                f'    <uses-permission android:name="{perm_name}" />\n\n    <application',
+                1,
+            )
 
-    print("Registered customizable Shape Clock widget, official Clock Check icon, and edge-to-edge status bar successfully.")
+    if "updateprovider" not in manifest_xml:
+        provider_block = """
+        <provider
+            android:name="androidx.core.content.FileProvider"
+            android:authorities="${applicationId}.updateprovider"
+            android:exported="false"
+            android:grantUriPermissions="true">
+            <meta-data
+                android:name="android.support.FILE_PROVIDER_PATHS"
+                android:resource="@xml/hazira_update_paths" />
+        </provider>
+    </application>"""
+        manifest_xml = manifest_xml.replace("</application>", provider_block, 1)
+
+    manifest_path.write_text(manifest_xml, encoding="utf-8")
+    patch_app_build_gradle()
+
+    print("Registered customizable Shape Clock widget, official Clock Check icon, edge-to-edge status bar, and in-app updater successfully.")
 
 
 if __name__ == "__main__":
